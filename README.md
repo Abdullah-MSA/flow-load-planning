@@ -13,6 +13,16 @@ up — so the engine never does it.
 
 ## Running it
 
+Double-click **`Start Flow.cmd`**. It pulls anything pushed from another machine,
+installs dependencies the first time, starts the dev server, opens the browser,
+and from then on commits and pushes every change to GitHub every three minutes.
+Close the window to stop.
+
+**`Save to GitHub.cmd`** saves immediately with a message of your own, for when
+you do not want to wait for the timer.
+
+Underneath, the usual commands work too:
+
 ```bash
 npm install
 npm run dev      # http://localhost:5173
@@ -20,12 +30,8 @@ npm run test     # engine tests
 npm run build    # production build
 ```
 
-Node.js is installed at `%LOCALAPPDATA%\node-portable\node-v24.19.0-win-x64`. Add it to
-PATH for the session first:
-
-```powershell
-$env:PATH = "$env:LOCALAPPDATA\node-portable\node-v24.19.0-win-x64;$env:PATH"
-```
+Node.js lives at `%LOCALAPPDATA%
+ode-portable` and is already on your PATH.
 
 ## Why the engine is not greedy
 

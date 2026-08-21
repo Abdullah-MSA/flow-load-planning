@@ -7,6 +7,8 @@ dist/
 # dev server logs
 dev.log
 dev.err
+boot.out
+boot.err
 *.log
 
 # legacy Python system
