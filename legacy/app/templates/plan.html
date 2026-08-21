@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ data.plan.code }} — خطة توزيع الشاحنات{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>خطة توزيع الشاحنات</h1>
+    <div class="sub">{{ data.plan.code }} · Hub {{ data.plan.hub }} · {{ data.plan.created_at }}</div>
+  </div>
+  <div class="row-actions">
+    <a class="btn btn-primary" href="/plans/{{ data.plan.code }}/twin">عرض المحاكاة</a>
+    <a class="btn btn-ghost" href="/">رجوع</a>
+  </div>
+</div>
+
+<section class="facts">
+  <div class="fact"><div class="k">الشاحنات المستخدمة</div><div class="v">{{ data.plan.trucks_used }}</div></div>
+  <div class="fact"><div class="k">الطلبات الكاملة</div><div class="v">{{ data.plan.orders_count }}</div></div>
+  <div class="fact"><div class="k">الطبليات المحمّلة</div><div class="v">{{ data.plan.loaded_pallets }}</div></div>
+  <div class="fact"><div class="k">نسبة الاستغلال</div><div class="v pct">{{ data.plan.utilization }}%</div></div>
+  <div class="fact"><div class="k">الطلبات المقسمة</div><div class="v">{{ data.plan.split_orders }}</div></div>
+</section>
+
+<section class="trucks">
+  {% for load in data.loads %}
+  <article class="truck-card">
+    <div class="t-head">
+      <div>
+        <div class="code">{{ load.truck_code }}</div>
+        <div class="model">Hub {{ load.hub }}</div>
+      </div>
+      <span class="cap">{{ load.loaded }} / {{ load.capacity }} طبلية</span>
+    </div>
+
+    <div class="t-body">
+      <div class="meter">
+        <div class="top">
+          <span>نسبة الاستغلال</span>
+          <span><b>{{ load.utilization }}%</b></span>
+        </div>
+        <div class="bar"><div class="fill" style="width: {{ load.utilization }}%"></div></div>
+      </div>
+
+      <div class="facts small">
+        <div class="fact"><div class="k">السعة الكلية</div><div class="v">{{ load.capacity }}</div></div>
+        <div class="fact"><div class="k">المحمّل</div><div class="v">{{ load.loaded }}</div></div>
+        <div class="fact"><div class="k">المساحة المتبقية</div><div class="v">{{ load.remaining }}</div></div>
+        <div class="fact"><div class="k">طلبات العملاء</div><div class="v">{{ load.orders_count }}</div></div>
+        <div class="fact"><div class="k">طلبات مقسمة</div><div class="v">{{ load.split_orders }}</div></div>
+      </div>
+
+      <ul class="order-list">
+        {% for order in load.orders %}
+        <li>
+          <span class="swatch" style="background: {{ order.color }}"></span>
+          <span>
+            <span class="num">{{ order.code }}</span>
+            <span class="who">— {{ order.customer }}</span>
+          </span>
+          <span class="pallets">{{ order.pallets }} طبلية</span>
+        </li>
+        {% endfor %}
+        <li class="total">
+          <span></span>
+          <span><b>المجموع</b></span>
+          <span class="pallets"><b>{{ load.loaded }} من {{ load.capacity }}</b></span>
+        </li>
+      </ul>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

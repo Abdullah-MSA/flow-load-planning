@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# dev server logs
+dev.log
+dev.err
+*.log
+
+# legacy Python system
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+legacy/flow.db
+legacy/flow.db-wal
+legacy/flow.db-shm
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

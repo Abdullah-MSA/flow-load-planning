@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}الطلبات المتبقية — Flow{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>الطلبات المتبقية</h1>
+    <div class="sub">طلبات لم تجد تركيبة مناسبة في الخطة الحالية — تبقى كاملة للشاحنة التالية.</div>
+  </div>
+  <a class="btn btn-ghost" href="/">رجوع</a>
+</div>
+
+{% if data.orders %}
+<div class="summary-line">
+  {{ data.orders|length }} طلب بانتظار التوزيع · مجموع <b>{{ data.total_pallets }}</b> طبلية
+</div>
+
+<table class="table">
+  <thead>
+    <tr>
+      <th>رقم الطلب</th>
+      <th>العميل</th>
+      <th>Hub</th>
+      <th>عدد الطبليات</th>
+      <th>سبب عدم إدخاله</th>
+      <th>اقتراح النظام</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for order in data.orders %}
+    <tr>
+      <td class="num">{{ order.code }}</td>
+      <td>{{ order.customer }}</td>
+      <td>{{ order.hub }}</td>
+      <td class="pct">{{ order.pallets }}</td>
+      <td class="reason">{{ order.reason }}</td>
+      <td>{{ order.suggestion }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">
+  <div class="big">لا توجد طلبات متبقية.</div>
+  <div>كل الطلبات الجاهزة دخلت ضمن خطط التوزيع.</div>
+</div>
+{% endif %}
+{% endblock %}

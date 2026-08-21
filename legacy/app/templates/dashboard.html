@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}لوحة التحكم — Flow{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>لوحة التحكم</h1>
+    <div class="sub">النظام يوزّع طلبات العملاء الكاملة على الشاحنات تلقائيًا بحسب عدد الطبليات.</div>
+  </div>
+  <div class="sub" id="automation-line">
+    {% if data.automation.last_run_at %}آخر دورة {{ data.automation.last_run_at }}{% endif %}
+  </div>
+</div>
+
+<section class="stats">
+  <div class="stat">
+    <div class="value" id="c-orders">{{ data.counters.ready_orders }}</div>
+    <div class="label">طلبات العملاء الجاهزة</div>
+  </div>
+  <div class="stat">
+    <div class="value pct" id="c-pallets">{{ data.counters.ready_pallets }}</div>
+    <div class="label">إجمالي الطبليات الجاهزة</div>
+  </div>
+  <div class="stat">
+    <div class="value" id="c-trucks">{{ data.counters.available_trucks }}</div>
+    <div class="label">الشاحنات المتاحة</div>
+  </div>
+  <div class="stat">
+    <div class="value" id="c-plans">{{ data.counters.plans_count }}</div>
+    <div class="label">الخطط التي أنشأها النظام</div>
+  </div>
+  <div class="stat {% if data.counters.left_out_orders %}alert{% endif %}" id="c-left-card">
+    <div class="value" id="c-left">{{ data.counters.left_out_orders }}</div>
+    <div class="label">طلبات متبقية دون توزيع</div>
+  </div>
+</section>
+
+<h2 class="section-title">أحدث خطة</h2>
+{% if data.plan %}
+<section class="card plan-card">
+  <div class="head">
+    <div>
+      <div class="code">{{ data.plan.code }}</div>
+      <div class="msg-line">Hub {{ data.plan.hub }} · {{ data.plan.created_at }}</div>
+    </div>
+    <span class="badge badge-ready">{{ data.plan.status_ar }}</span>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><div class="k">الشاحنات</div><div class="v">{{ data.plan.trucks_used }}</div></div>
+    <div class="fact"><div class="k">الطلبات الكاملة</div><div class="v">{{ data.plan.orders_count }}</div></div>
+    <div class="fact"><div class="k">الطبليات المحمّلة</div><div class="v">{{ data.plan.loaded_pallets }} / {{ data.plan.capacity_pallets }}</div></div>
+    <div class="fact"><div class="k">نسبة الاستغلال</div><div class="v pct">{{ data.plan.utilization }}%</div></div>
+    <div class="fact"><div class="k">الطلبات المقسمة</div><div class="v">{{ data.plan.split_orders }}</div></div>
+  </div>
+
+  <div class="row-actions">
+    <a class="btn btn-primary" href="/plans/{{ data.plan.code }}">عرض خطة التوزيع</a>
+    <a class="btn btn-outline" href="/plans/{{ data.plan.code }}/twin">عرض المحاكاة</a>
+  </div>
+</section>
+{% else %}
+<div class="empty">
+  <div class="big">لا توجد خطة بعد.</div>
+  <div>ينشئ النظام خطة تلقائيًا فور وصول طلبات جاهزة وتوفر شاحنة.</div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const currentPlan = {{ (data.plan.code if data.plan else "")|tojson }};
+
+  async function refresh() {
+    try {
+      const res = await fetch("/api/dashboard");
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById("c-orders").textContent = data.counters.ready_orders;
+      document.getElementById("c-pallets").textContent = data.counters.ready_pallets;
+      document.getElementById("c-trucks").textContent = data.counters.available_trucks;
+      document.getElementById("c-plans").textContent = data.counters.plans_count;
+      document.getElementById("c-left").textContent = data.counters.left_out_orders;
+      document.getElementById("c-left-card").classList.toggle("alert", data.counters.left_out_orders > 0);
+
+      if (data.automation.last_run_at) {
+        document.getElementById("automation-line").textContent = "آخر دورة " + data.automation.last_run_at;
+      }
+      if ((data.plan ? data.plan.code : "") !== currentPlan) location.reload();
+    } catch (e) { /* تجاهل انقطاع مؤقت */ }
+  }
+
+  setInterval(refresh, 5000);
+</script>
+{% endblock %}

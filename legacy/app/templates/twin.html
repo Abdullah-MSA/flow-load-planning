@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}المحاكاة الرقمية — {{ data.plan.code }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>المحاكاة الرقمية</h1>
+    <div class="sub">كل خانة تمثل طبلية واحدة، وطبليات الطلب نفسه بلون واحد · {{ data.plan.code }}</div>
+  </div>
+  <a class="btn btn-ghost" href="/plans/{{ data.plan.code }}">العودة إلى الخطة</a>
+</div>
+
+{% for truck in data.trucks %}
+<section class="twin-block">
+  <div class="twin-head">
+    <div class="code">{{ truck.truck_code }} <span class="model">Hub {{ truck.hub }}</span></div>
+    <div class="twin-facts">
+      <span>السعة <b>{{ truck.capacity }}</b></span>
+      <span>المحمّل <b>{{ truck.loaded }}</b></span>
+      <span>المتبقي <b>{{ truck.remaining }}</b></span>
+      <span>الاستغلال <b class="pct">{{ truck.utilization }}%</b></span>
+    </div>
+  </div>
+
+  <div class="twin-layout">
+    <div class="pallet-grid">
+      {% for cell in truck.cells %}
+        {% if cell.empty %}
+        <div class="cell empty" title="خانة فارغة"></div>
+        {% else %}
+        <div class="cell" style="background: {{ cell.color }}"
+             title="{{ cell.order_code }} — {{ cell.customer }} — {{ cell.pallets }} طبلية">{{ cell.label }}</div>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <aside class="twin-legend">
+      <h3>الطلبات داخل الشاحنة</h3>
+      <ul>
+        {% for order in truck.orders %}
+        <li>
+          <span class="swatch" style="background: {{ order.color }}"></span>
+          <span>
+            <b>{{ order.code }}</b><br>
+            <span class="who">{{ order.customer }}</span>
+          </span>
+          <span class="pallets">{{ order.pallets }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="note">المحاكاة للعرض والفهم فقط — لا سحب وإفلات ولا تعديل يدوي للطبليات.</p>
+    </aside>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}
