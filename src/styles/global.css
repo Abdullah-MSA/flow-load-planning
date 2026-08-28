@@ -92,9 +92,37 @@ table {
   z-index: 30;
 }
 
+.topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Sized up from 34px so the mark reads at a glance without crowding the bar. */
 .topbar__logo {
-  height: 34px;
+  height: 40px;
+  width: auto;
   display: block;
+  image-rendering: -webkit-optimize-contrast;
+}
+
+/* Which route is open. Same identity for both — only the words differ. */
+.rolechip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--navy-soft);
+  color: var(--navy);
+  border: 1px solid #d3e0ed;
+}
+
+.topbar__switch {
+  margin-left: 4px;
 }
 
 .topbar__context {

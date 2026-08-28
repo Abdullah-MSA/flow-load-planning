@@ -1,17 +1,22 @@
 /**
- * The working data set: ten ready customer orders for Hub JED-02, spread across
- * pallets, and the trucks available to carry them.
+ * The working data set.
  *
- * Truck T-104 holds 70 pallet slots, and several different combinations of
- * these orders fill all 70 — which is what gives the priority tie-break
- * something to decide.
+ * One customer account — Al Saif Steel Transport — with five orders waiting to move to
+ * Hub JED-02, and the trailer booked to carry them. The orders deliberately mix
+ * American, Euro and custom pallets, because a real shipment does: a company
+ * ships on whatever its suppliers palletised the goods on.
+ *
+ * One order arrives incomplete, which is the normal state of shipping paperwork
+ * and the reason the shipment screen exists. ORD-1005 — the custom pallets —
+ * has no measurements at all: a C pallet is whatever the customer built, so
+ * nothing can be looked up for it. It cannot be planned until they supply them.
  *
  * Replace this module with a feed from the order system and nothing else
  * changes: everything downstream reads these types.
  */
 
-import type { CustomerOrder, HandlingProfile, Pallet, Priority, Truck } from "./types";
-import { handlingSummary } from "./types";
+import type { CustomerOrder, HandlingProfile, Pallet, PalletType, Priority, Truck } from "./types";
+import { handlingSummary, standardFootprint } from "./types";
 
 /** One distinct colour per order, reused on every screen */
 const ORDER_COLORS = [
@@ -23,9 +28,26 @@ const ORDER_COLORS = [
   "#0891B2", // teal
   "#BE185D", // magenta
   "#4D7C0F", // olive
-  "#4B5563", // slate
-  "#C2410C", // burnt orange
 ];
+
+export const HUB = "Hub JED-02";
+
+/** The signed-in account: the person, their company, and the customer number. */
+export const ACCOUNT = {
+  contact: "Abdullah Saif",
+  company: "Al Saif Steel Transport",
+  activity: "Steel and iron transportation",
+  id: "ACC-4471",
+};
+
+/** Initials for the account avatar — "AS" for Al Saif Steel Transport. */
+export const accountInitials = (company: string): string =>
+  company
+    .split(/\s+/)
+    .filter((word) => /^[A-Za-z]/.test(word))
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
 
 const STANDARD: HandlingProfile = {
   fragile: false,
@@ -37,33 +59,30 @@ const STANDARD: HandlingProfile = {
 
 interface OrderSeed {
   id: string;
-  customer: string;
-  palletCount: number;
+  /** Pallets in the order they were palletised, by type */
+  composition: Array<{ type: PalletType; count: number }>;
   priority: Priority;
   deadline: string;
   handling: HandlingProfile;
-  palletType: string;
-  /** Weight range per pallet, kg */
-  weight: [number, number];
-  height: number;
+  /** Loaded height in millimetres, or null when the customer has not declared it */
+  heightMm: number | null;
+  /** Declared weight per pallet in kg, or null when undeclared */
+  weightKg: number | null;
 }
 
 const ORDER_SEEDS: OrderSeed[] = [
   {
     id: "ORD-1001",
-    customer: "Al Noor Trading",
-    palletCount: 18,
+    composition: [{ type: "E", count: 9 }],
     priority: "High",
     deadline: "Today 14:00",
     handling: STANDARD,
-    palletType: "Euro pallet",
-    weight: [280, 340],
-    height: 150,
+    heightMm: 1450,
+    weightKg: 720,
   },
   {
     id: "ORD-1002",
-    customer: "Gulf Materials Co.",
-    palletCount: 15,
+    composition: [{ type: "E", count: 6 }],
     priority: "High",
     deadline: "Today 15:30",
     handling: {
@@ -73,14 +92,12 @@ const ORDER_SEEDS: OrderSeed[] = [
       ventilation: false,
       instructions: "Glassware — do not stack, keep upright.",
     },
-    palletType: "Euro pallet",
-    weight: [210, 265],
-    height: 135,
+    heightMm: 1350,
+    weightKg: 560,
   },
   {
     id: "ORD-1003",
-    customer: "Red Sea Foods",
-    palletCount: 12,
+    composition: [{ type: "A", count: 4 }],
     priority: "High",
     deadline: "Today 16:00",
     handling: {
@@ -90,27 +107,14 @@ const ORDER_SEEDS: OrderSeed[] = [
       ventilation: false,
       instructions: "Chilled goods — keep the reefer running during loading.",
     },
-    palletType: "Insulated pallet",
-    weight: [320, 400],
-    height: 160,
+    heightMm: 1600,
+    weightKg: 880,
   },
   {
     id: "ORD-1004",
-    customer: "Najd Distribution",
-    palletCount: 10,
+    composition: [{ type: "A", count: 6 }],
     priority: "Medium",
     deadline: "Today 18:00",
-    handling: STANDARD,
-    palletType: "Euro pallet",
-    weight: [250, 310],
-    height: 145,
-  },
-  {
-    id: "ORD-1005",
-    customer: "Sidra Retail",
-    palletCount: 8,
-    priority: "Medium",
-    deadline: "Today 18:30",
     handling: {
       fragile: false,
       stackable: true,
@@ -118,83 +122,33 @@ const ORDER_SEEDS: OrderSeed[] = [
       ventilation: true,
       instructions: "Fresh produce — needs air flow, curtain sides only.",
     },
-    palletType: "Mesh pallet",
-    weight: [180, 230],
-    height: 155,
+    heightMm: 1500,
+    weightKg: 640,
   },
   {
-    id: "ORD-1006",
-    customer: "Yasmin Stores",
-    palletCount: 7,
+    id: "ORD-1005",
+    composition: [{ type: "C", count: 2 }],
     priority: "Medium",
-    deadline: "Today 19:00",
-    handling: STANDARD,
-    palletType: "Euro pallet",
-    weight: [240, 300],
-    height: 140,
-  },
-  {
-    id: "ORD-1007",
-    customer: "Waha Markets",
-    palletCount: 5,
-    priority: "Standard",
-    deadline: "Tomorrow 09:00",
-    handling: STANDARD,
-    palletType: "Euro pallet",
-    weight: [260, 320],
-    height: 145,
-  },
-  {
-    id: "ORD-1008",
-    customer: "Horizon Supplies",
-    palletCount: 22,
-    priority: "Standard",
-    deadline: "Tomorrow 11:00",
-    handling: STANDARD,
-    palletType: "Euro pallet",
-    weight: [230, 290],
-    height: 150,
-  },
-  {
-    id: "ORD-1009",
-    customer: "Diyar Group",
-    palletCount: 14,
-    priority: "Standard",
-    deadline: "Tomorrow 13:00",
-    handling: STANDARD,
-    palletType: "Euro pallet",
-    weight: [270, 330],
-    height: 148,
-  },
-  {
-    id: "ORD-1010",
-    customer: "Rabie Logistics",
-    palletCount: 9,
-    priority: "Standard",
-    deadline: "Tomorrow 15:00",
+    deadline: "Today 18:30",
     handling: {
       fragile: false,
       stackable: false,
       temperature: null,
       ventilation: false,
-      instructions: "Oversized crates — floor row only.",
+      instructions: "Oversized crates — floor row only, no stacking.",
     },
-    palletType: "Custom pallet",
-    weight: [300, 380],
-    height: 175,
+    heightMm: null, // custom pallets arrive with nothing declared
+    weightKg: null,
   },
 ];
 
-/** Deterministic, so pallet weights stay identical between runs */
-function seededValue(seed: number, min: number, max: number): number {
-  const x = Math.sin(seed * 12.9898) * 43758.5453;
-  const fraction = x - Math.floor(x);
-  return Math.round(min + fraction * (max - min));
-}
-
 /**
- * Pallet IDs run continuously across orders in order sequence:
- * ORD-1001 -> PLT-001..018, ORD-1002 -> PLT-019..033, and so on.
+ * Pallet numbers run continuously across the whole shipment, and the type
+ * letter rides in front of the number: E01 … E15, A16 … A25, C26, C27.
+ *
+ * The number alone identifies the pallet, so a scanner never has to know what
+ * kind of pallet it is looking at — and the letter still tells a loader at a
+ * glance whether it is about to eat 800 mm or 1 016 mm of floor.
  */
 function buildOrders(): CustomerOrder[] {
   let palletNumber = 0;
@@ -202,30 +156,35 @@ function buildOrders(): CustomerOrder[] {
   return ORDER_SEEDS.map((seed, orderIndex) => {
     const label = handlingSummary(seed.handling);
     const pallets: Pallet[] = [];
+    let indexInOrder = 0;
 
-    for (let i = 1; i <= seed.palletCount; i += 1) {
-      palletNumber += 1;
-      pallets.push({
-        id: `PLT-${String(palletNumber).padStart(3, "0")}`,
-        orderId: seed.id,
-        indexInOrder: i,
-        weightKg: seededValue(palletNumber, seed.weight[0], seed.weight[1]),
-        dimensions: { length: 120, width: 100, height: seed.height },
-        stackable: seed.handling.stackable,
-        handlingLabel: label,
-      });
+    for (const run of seed.composition) {
+      for (let i = 0; i < run.count; i += 1) {
+        palletNumber += 1;
+        indexInOrder += 1;
+        pallets.push({
+          id: `${run.type}${String(palletNumber).padStart(2, "0")}`,
+          orderId: seed.id,
+          type: run.type,
+          indexInOrder,
+          footprintMm: standardFootprint(run.type),
+          heightMm: seed.heightMm,
+          weightKg: seed.weightKg,
+          stackable: seed.handling.stackable,
+          handlingLabel: label,
+        });
+      }
     }
 
     return {
       id: seed.id,
-      customer: seed.customer,
-      destination: "Hub JED-02",
-      palletCount: seed.palletCount,
+      customer: ACCOUNT.company,
+      destination: HUB,
+      palletCount: pallets.length,
       priority: seed.priority,
       dispatchDeadline: seed.deadline,
       handling: seed.handling,
       readiness: "Ready" as const,
-      palletType: seed.palletType,
       color: ORDER_COLORS[orderIndex % ORDER_COLORS.length],
       pallets,
     };
@@ -234,40 +193,86 @@ function buildOrders(): CustomerOrder[] {
 
 export const ORDERS: CustomerOrder[] = buildOrders();
 
+/** A standard single-deck semi-trailer: 13.60 x 2.48 x 2.70 m of load space. */
 export const TRUCKS: Truck[] = [
   {
-    id: "T-104",
+    id: "T-04",
     type: "Reefer curtainsider 13.6 m",
-    palletCapacity: 70,
+    innerLengthMm: 13600,
+    innerWidthMm: 2480,
+    innerHeightMm: 2700,
     weightCapacityKg: 24000,
     availability: "Available",
-    destination: "Hub JED-02",
+    destination: HUB,
     refrigerated: true,
     ventilated: true,
   },
   {
-    id: "T-108",
-    type: "Box trailer 12.0 m",
-    palletCapacity: 60,
-    weightCapacityKg: 22000,
+    id: "T-08",
+    type: "Box trailer 13.6 m",
+    innerLengthMm: 13600,
+    innerWidthMm: 2480,
+    innerHeightMm: 2700,
+    weightCapacityKg: 24000,
     availability: "Available",
-    destination: "Hub JED-02",
+    destination: "Hub RUH-01",
     refrigerated: false,
     ventilated: false,
   },
-  {
-    id: "T-112",
-    type: "Reefer curtainsider 13.6 m",
-    palletCapacity: 70,
-    weightCapacityKg: 24000,
-    availability: "In Transit",
-    destination: "Hub RUH-01",
-    refrigerated: true,
-    ventilated: true,
-  },
 ];
 
-export const HUB = "Hub JED-02";
+/** The trailer this account's shipment is booked onto. */
+export const TRUCK = TRUCKS[0];
 
-export const findOrder = (id: string): CustomerOrder | undefined =>
-  ORDERS.find((order) => order.id === id);
+/** Load plans are named after the truck they are built for. */
+export const planIdFor = (truckId: string): string => `LP-1${truckId.replace(/\D/g, "")}`;
+
+/**
+ * Pallets staged in the same yard that belong to somebody else's load.
+ *
+ * They exist so a mis-scan on the dock can be answered properly. Telling a
+ * loader "wrong pallet" is not useful; telling them the pallet in their forks
+ * belongs to plan LP-108 on truck T-08 sends it back to the right lane.
+ */
+export interface ForeignPallet {
+  palletId: string;
+  orderId: string;
+  planId: string;
+  truckId: string;
+  destination: string;
+}
+
+export const FOREIGN_PALLETS: ForeignPallet[] = [
+  { palletId: "A31", orderId: "ORD-2140", planId: "LP-108", truckId: "T-08", destination: "Hub RUH-01" },
+  { palletId: "A32", orderId: "ORD-2140", planId: "LP-108", truckId: "T-08", destination: "Hub RUH-01" },
+  { palletId: "E33", orderId: "ORD-2141", planId: "LP-108", truckId: "T-08", destination: "Hub RUH-01" },
+  { palletId: "E34", orderId: "ORD-2141", planId: "LP-108", truckId: "T-08", destination: "Hub RUH-01" },
+  { palletId: "C35", orderId: "ORD-2142", planId: "LP-108", truckId: "T-08", destination: "Hub RUH-01" },
+];
+
+export const findForeignPallet = (id: string): ForeignPallet | undefined =>
+  FOREIGN_PALLETS.find((pallet) => pallet.palletId.toUpperCase() === id.trim().toUpperCase());
+
+export const findOrder = (orders: CustomerOrder[], id: string): CustomerOrder | undefined =>
+  orders.find((order) => order.id === id);
+
+/**
+ * Dock supervisors who can authorise a manual confirmation.
+ *
+ * A PIN that is checked against a list is a control; a PIN box that accepts
+ * anything is a formality with a keypad drawn on it. The list is short because
+ * a shift has a handful of people who can sign for a bypassed scan.
+ */
+export interface Supervisor {
+  id: string;
+  name: string;
+  pin: string;
+}
+
+export const SUPERVISORS: Supervisor[] = [
+  { id: "SUP-207", name: "R. Haddad", pin: "4417" },
+  { id: "SUP-311", name: "N. Otaibi", pin: "2290" },
+];
+
+export const findSupervisor = (pin: string): Supervisor | undefined =>
+  SUPERVISORS.find((supervisor) => supervisor.pin === pin.trim());

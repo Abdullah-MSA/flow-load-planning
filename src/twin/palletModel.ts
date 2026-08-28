@@ -1,24 +1,42 @@
 /**
  * Geometry and materials for one real warehouse pallet and its cargo.
  *
- * What a loaded pallet actually looks like: a natural wood EPAL deck, kraft
- * cartons stacked on top, clear stretch wrap around them, a coloured tape band
- * and a printed shipping label. Nothing is tinted by order — the order is read
- * off the label and the tape, the way it is on a real dock.
+ * What a loaded pallet actually looks like: a natural wood deck, kraft cartons
+ * stacked on top, clear stretch wrap around them, a coloured tape band and a
+ * printed shipping label. Nothing is tinted by order — the order is read off
+ * the label and the tape, the way it is on a real dock. A trailer full of
+ * rainbow blocks would be a diagram, not a twin.
+ *
+ * Everything here is built to the dimensions it is given, because an American
+ * pallet is not a Euro pallet: 1219 x 1016 against 1200 x 800 is a difference
+ * you can see from across a warehouse, and the twin has to show it.
+ *
+ * Dimensions arrive already turned the way the pallet stands in the trailer —
+ * `alongM` runs nose to door, `acrossM` runs kerb to kerb.
  */
 
 import * as THREE from "three";
 
-/** Metres */
-export const PALLET_LENGTH = 1.0; // along the trailer
-export const PALLET_WIDTH = 1.2; // across the trailer
-export const DECK_HEIGHT = 0.144; // standard EPAL deck height
+/** Deck height of a standard four-way pallet, in metres */
+export const DECK_HEIGHT = 0.144;
 
 const BOARD_THICKNESS = 0.022;
 const BLOCK_HEIGHT = DECK_HEIGHT - BOARD_THICKNESS * 2;
 
 export const WOOD_COLOR = 0xc0985f;
 export const KRAFT_COLOR = 0xbe9268;
+
+export interface PalletDims {
+  /** Footprint running along the trailer */
+  alongM: number;
+  /** Footprint running across the trailer */
+  acrossM: number;
+  /** Total loaded height including the deck */
+  heightM: number;
+}
+
+export const dimsKey = (dims: PalletDims): string =>
+  `${dims.alongM.toFixed(3)}:${dims.acrossM.toFixed(3)}:${dims.heightM.toFixed(3)}`;
 
 function box(
   width: number,
@@ -33,70 +51,88 @@ function box(
   return geometry;
 }
 
-/** Merge geometries into one, without pulling in extra dependencies. */
+/**
+ * Merge geometries into one, without pulling in extra dependencies.
+ *
+ * Written as a copy loop rather than a spread: a stack of cartons runs to tens
+ * of thousands of vertices, and push(...array) on that overflows the stack.
+ */
 function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-
-  for (const part of parts) {
+  let vertexCount = 0;
+  const prepared = parts.map((part) => {
     const nonIndexed = part.index ? part.toNonIndexed() : part;
-    positions.push(...Array.from(nonIndexed.attributes.position.array));
-    normals.push(...Array.from(nonIndexed.attributes.normal.array));
-    if (nonIndexed !== part) nonIndexed.dispose();
-    part.dispose();
+    vertexCount += nonIndexed.attributes.position.count;
+    return { nonIndexed, original: part };
+  });
+
+  const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  let offset = 0;
+
+  for (const { nonIndexed, original } of prepared) {
+    positions.set(nonIndexed.attributes.position.array as Float32Array, offset);
+    normals.set(nonIndexed.attributes.normal.array as Float32Array, offset);
+    offset += nonIndexed.attributes.position.count * 3;
+    if (nonIndexed !== original) nonIndexed.dispose();
+    original.dispose();
   }
 
   const merged = new THREE.BufferGeometry();
-  merged.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  merged.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  merged.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   return merged;
 }
 
-/** The wooden deck: three runners, nine blocks, seven top boards. */
-export function buildPalletDeck(): THREE.BufferGeometry {
+/** The wooden deck: three bearers, nine blocks, and a run of top boards. */
+export function buildPalletDeck(alongM: number, acrossM: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const halfL = PALLET_LENGTH / 2;
-  const halfW = PALLET_WIDTH / 2;
+  const halfL = alongM / 2;
+  const halfW = acrossM / 2;
+  const inset = Math.min(0.06, alongM * 0.06);
+  const bearer = Math.min(0.1, alongM * 0.09);
 
-  for (const x of [-halfL + 0.06, 0, halfL - 0.06]) {
-    parts.push(box(0.1, BOARD_THICKNESS, PALLET_WIDTH, x, BOARD_THICKNESS / 2, 0));
+  // bottom bearers
+  for (const x of [-halfL + inset, 0, halfL - inset]) {
+    parts.push(box(bearer, BOARD_THICKNESS, acrossM, x, BOARD_THICKNESS / 2, 0));
   }
 
-  for (const x of [-halfL + 0.06, 0, halfL - 0.06]) {
-    for (const z of [-halfW + 0.06, 0, halfW - 0.06]) {
-      parts.push(box(0.1, BLOCK_HEIGHT, 0.1, x, BOARD_THICKNESS + BLOCK_HEIGHT / 2, z));
+  // corner and centre blocks — what makes it a four-way pallet
+  for (const x of [-halfL + inset, 0, halfL - inset]) {
+    for (const z of [-halfW + inset, 0, halfW - inset]) {
+      parts.push(box(bearer, BLOCK_HEIGHT, bearer, x, BOARD_THICKNESS + BLOCK_HEIGHT / 2, z));
     }
   }
 
-  const boardCount = 7;
-  const boardWidth = PALLET_WIDTH / (boardCount + 0.9);
+  // top deck boards, spaced across the width with the gaps a real deck has
+  const boardCount = Math.max(5, Math.round(acrossM / 0.155));
+  const boardWidth = acrossM / (boardCount + 0.9);
   for (let i = 0; i < boardCount; i += 1) {
     const z =
-      -halfW + boardWidth * 0.7 + (i * (PALLET_WIDTH - boardWidth * 1.4)) / (boardCount - 1);
+      -halfW + boardWidth * 0.7 + (i * (acrossM - boardWidth * 1.4)) / (boardCount - 1);
     parts.push(
-      box(PALLET_LENGTH, BOARD_THICKNESS, boardWidth, 0, DECK_HEIGHT - BOARD_THICKNESS / 2, z),
+      box(alongM, BOARD_THICKNESS, boardWidth, 0, DECK_HEIGHT - BOARD_THICKNESS / 2, z),
     );
   }
 
   return merge(parts);
 }
 
-export const cargoHeightOf = (totalHeightCm: number): number =>
-  Math.max(0.2, totalHeightCm / 100 - DECK_HEIGHT);
+export const cargoHeightOf = (heightM: number): number =>
+  Math.max(0.2, heightM - DECK_HEIGHT);
 
 /**
- * Kraft cartons stacked to the order's declared height, with visible seams
- * between them so the stack does not read as one solid block.
+ * Kraft cartons stacked to the declared height, with visible seams between
+ * them so the stack does not read as one solid block.
  */
-export function buildCargo(totalHeightCm: number): THREE.BufferGeometry {
-  const cargoHeight = cargoHeightOf(totalHeightCm);
-  const cols = 2; // along the trailer
-  const rows = 3; // across the trailer
+export function buildCargo(dims: PalletDims): THREE.BufferGeometry {
+  const cargoHeight = cargoHeightOf(dims.heightM);
+  const cols = Math.max(2, Math.round(dims.alongM / 0.55));
+  const rows = Math.max(2, Math.round(dims.acrossM / 0.42));
   const layers = Math.max(1, Math.round(cargoHeight / 0.42));
 
   const gap = 0.016;
-  const cartonL = (PALLET_LENGTH * 0.94) / cols - gap;
-  const cartonW = (PALLET_WIDTH * 0.94) / rows - gap;
+  const cartonL = (dims.alongM * 0.94) / cols - gap;
+  const cartonW = (dims.acrossM * 0.94) / rows - gap;
   const cartonH = cargoHeight / layers - gap;
 
   const parts: THREE.BufferGeometry[] = [];
@@ -120,12 +156,12 @@ export function buildCargo(totalHeightCm: number): THREE.BufferGeometry {
 }
 
 /** Clear stretch wrap around the stack. */
-export function buildWrap(totalHeightCm: number): THREE.BufferGeometry {
-  const cargoHeight = cargoHeightOf(totalHeightCm);
+export function buildWrap(dims: PalletDims): THREE.BufferGeometry {
+  const cargoHeight = cargoHeightOf(dims.heightM);
   return box(
-    PALLET_LENGTH * 0.99,
+    dims.alongM * 0.99,
     cargoHeight,
-    PALLET_WIDTH * 0.99,
+    dims.acrossM * 0.99,
     0,
     DECK_HEIGHT + cargoHeight / 2,
     0,
@@ -137,12 +173,12 @@ export function buildWrap(totalHeightCm: number): THREE.BufferGeometry {
  * consignment it belongs to. This is what carries the order colour — a thin
  * ring, not the whole pallet.
  */
-export function buildTapeBand(totalHeightCm: number): THREE.BufferGeometry {
-  const cargoHeight = cargoHeightOf(totalHeightCm);
+export function buildTapeBand(dims: PalletDims): THREE.BufferGeometry {
+  const cargoHeight = cargoHeightOf(dims.heightM);
   const y = DECK_HEIGHT + cargoHeight * 0.72;
   const bandHeight = 0.075;
-  const l = PALLET_LENGTH * 1.005;
-  const w = PALLET_WIDTH * 1.005;
+  const l = dims.alongM * 1.005;
+  const w = dims.acrossM * 1.005;
   const t = 0.012;
 
   return merge([
@@ -154,19 +190,21 @@ export function buildTapeBand(totalHeightCm: number): THREE.BufferGeometry {
 }
 
 /**
- * A printed shipping label on the door-facing side of the stack: order number,
- * pallet number, position code and a barcode block.
+ * A printed shipping label on the door-facing side of the stack: the pallet
+ * number, the order it belongs to, where it stands, the pallet type, and a
+ * barcode for the dock scanner.
  */
 export function buildLabel(
-  orderId: string,
   palletId: string,
+  orderId: string,
   positionCode: string,
+  typeLetter: string,
   accent: string,
-  totalHeightCm: number,
+  dims: PalletDims,
 ): THREE.Mesh {
   const canvas = document.createElement("canvas");
-  canvas.width = 340;
-  canvas.height = 240;
+  canvas.width = 360;
+  canvas.height = 250;
   const ctx = canvas.getContext("2d")!;
 
   ctx.fillStyle = "#ffffff";
@@ -176,24 +214,33 @@ export function buildLabel(
   ctx.fillStyle = accent;
   ctx.fillRect(0, 0, canvas.width, 54);
   ctx.fillStyle = "#ffffff";
-  ctx.font = "700 34px Inter, Arial, sans-serif";
+  ctx.font = "700 32px Inter, Arial, sans-serif";
   ctx.textBaseline = "middle";
   ctx.fillText(orderId, 16, 28);
 
   ctx.fillStyle = "#111827";
-  ctx.font = "700 40px Inter, Arial, sans-serif";
-  ctx.fillText(palletId, 16, 96);
+  ctx.font = "700 44px Inter, Arial, sans-serif";
+  ctx.fillText(palletId, 16, 100);
+
+  // the pallet type, boxed, so a loader knows the footprint at a glance
+  ctx.strokeStyle = "#111827";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(canvas.width - 78, 74, 56, 52);
+  ctx.font = "800 36px Inter, Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(typeLetter, canvas.width - 50, 101);
+  ctx.textAlign = "left";
 
   ctx.fillStyle = "#4b5563";
   ctx.font = "600 26px Inter, Arial, sans-serif";
-  ctx.fillText(`POS ${positionCode}`, 16, 138);
+  ctx.fillText(positionCode, 16, 145);
 
   // barcode
   let x = 16;
   ctx.fillStyle = "#111827";
   for (let i = 0; x < canvas.width - 20; i += 1) {
     const barWidth = 2 + ((i * 7) % 5);
-    ctx.fillRect(x, 166, barWidth, 52);
+    ctx.fillRect(x, 172, barWidth, 54);
     x += barWidth + 3 + ((i * 3) % 4);
   }
 
@@ -204,8 +251,8 @@ export function buildLabel(
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 4;
 
-  const cargoHeight = cargoHeightOf(totalHeightCm);
-  const labelWidth = PALLET_WIDTH * 0.52;
+  const cargoHeight = cargoHeightOf(dims.heightM);
+  const labelWidth = Math.min(dims.acrossM * 0.55, 0.62);
   const labelHeight = labelWidth * (canvas.height / canvas.width);
 
   const label = new THREE.Mesh(
@@ -213,11 +260,145 @@ export function buildLabel(
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
   );
   // stuck on the face that looks towards the rear doors
-  label.position.set(
-    PALLET_LENGTH * 0.5 + 0.008,
-    DECK_HEIGHT + cargoHeight * 0.34,
-    0,
-  );
+  label.position.set(dims.alongM * 0.5 + 0.008, DECK_HEIGHT + cargoHeight * 0.36, 0);
   label.rotation.y = Math.PI / 2;
   return label;
+}
+
+/** Outline used to mark a pallet as selected, in place of tinting it. */
+export function buildOutline(dims: PalletDims): THREE.BufferGeometry {
+  const shape = new THREE.BoxGeometry(dims.alongM * 1.02, dims.heightM, dims.acrossM * 1.02);
+  shape.translate(0, dims.heightM / 2, 0);
+  const edges = new THREE.EdgesGeometry(shape);
+  shape.dispose();
+  return edges;
+}
+
+/**
+ * One complete pallet as a group, ready to drop into a scene.
+ *
+ * Geometry is cached by dimensions, so a load of twenty-seven pallets in three
+ * sizes builds three sets of shapes rather than twenty-seven.
+ */
+export interface PalletBuilders {
+  build(
+    dims: PalletDims,
+    accent: string,
+    label: { palletId: string; orderId: string; positionCode: string; typeLetter: string },
+  ): { group: THREE.Group; outline: THREE.LineSegments };
+  dispose(): void;
+}
+
+export function createPalletFactory(): PalletBuilders {
+  const deckCache = new Map<string, THREE.BufferGeometry>();
+  const cargoCache = new Map<string, THREE.BufferGeometry>();
+  const wrapCache = new Map<string, THREE.BufferGeometry>();
+  const tapeCache = new Map<string, THREE.BufferGeometry>();
+  const outlineCache = new Map<string, THREE.BufferGeometry>();
+  const tapeMaterials = new Map<string, THREE.MeshStandardMaterial>();
+
+  const woodMaterial = new THREE.MeshStandardMaterial({
+    color: WOOD_COLOR,
+    roughness: 0.95,
+    metalness: 0,
+  });
+  const kraftMaterial = new THREE.MeshStandardMaterial({
+    color: KRAFT_COLOR,
+    roughness: 0.95,
+    metalness: 0,
+  });
+  const wrapMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xf2f6fa,
+    transparent: true,
+    opacity: 0.13,
+    roughness: 0.28,
+    transmission: 0.75,
+    thickness: 0.15,
+  });
+  const outlineMaterial = new THREE.LineBasicMaterial({ color: 0x111827 });
+
+  const cached = (
+    cache: Map<string, THREE.BufferGeometry>,
+    key: string,
+    make: () => THREE.BufferGeometry,
+  ): THREE.BufferGeometry => {
+    let geometry = cache.get(key);
+    if (!geometry) {
+      geometry = make();
+      cache.set(key, geometry);
+    }
+    return geometry;
+  };
+
+  return {
+    build(dims, accent, label) {
+      const key = dimsKey(dims);
+      const footprintKey = `${dims.alongM.toFixed(3)}:${dims.acrossM.toFixed(3)}`;
+      const group = new THREE.Group();
+
+      const deck = new THREE.Mesh(
+        cached(deckCache, footprintKey, () => buildPalletDeck(dims.alongM, dims.acrossM)),
+        woodMaterial,
+      );
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      group.add(deck);
+
+      const cargo = new THREE.Mesh(
+        cached(cargoCache, key, () => buildCargo(dims)),
+        kraftMaterial,
+      );
+      cargo.castShadow = true;
+      cargo.receiveShadow = true;
+      group.add(cargo);
+
+      group.add(new THREE.Mesh(cached(wrapCache, key, () => buildWrap(dims)), wrapMaterial));
+
+      let tapeMaterial = tapeMaterials.get(accent);
+      if (!tapeMaterial) {
+        tapeMaterial = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(accent),
+          roughness: 0.6,
+          metalness: 0.05,
+        });
+        tapeMaterials.set(accent, tapeMaterial);
+      }
+      const tape = new THREE.Mesh(cached(tapeCache, key, () => buildTapeBand(dims)), tapeMaterial);
+      tape.castShadow = true;
+      group.add(tape);
+
+      group.add(
+        buildLabel(
+          label.palletId,
+          label.orderId,
+          label.positionCode,
+          label.typeLetter,
+          accent,
+          dims,
+        ),
+      );
+
+      const outline = new THREE.LineSegments(
+        cached(outlineCache, key, () => buildOutline(dims)),
+        outlineMaterial,
+      );
+      outline.visible = false;
+      group.add(outline);
+
+      return { group, outline };
+    },
+
+    dispose() {
+      for (const cache of [deckCache, cargoCache, wrapCache, tapeCache, outlineCache]) {
+        for (const geometry of cache.values()) geometry.dispose();
+        cache.clear();
+      }
+      for (const material of tapeMaterials.values()) material.dispose();
+      tapeMaterials.clear();
+      woodMaterial.dispose();
+      kraftMaterial.dispose();
+      wrapMaterial.dispose();
+      outlineMaterial.dispose();
+    },
+  };
 }

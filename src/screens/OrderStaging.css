@@ -1,0 +1,248 @@
+/* Screen 2 — initial order and pallet visualisation. */
+
+.staging {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.staging__stage {
+  overflow: hidden;
+}
+
+.staging__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.staging__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.staging__hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.staging__canvas {
+  height: 560px;
+  background: linear-gradient(180deg, #fbfcfd 0%, #f6f8fa 100%);
+}
+
+.staging__canvas .threeview {
+  width: 100%;
+  height: 100%;
+}
+
+.staging__selected {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--white);
+}
+
+.staging__selectedid {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.staging__facts {
+  display: flex;
+  gap: 26px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.staging__facts dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.staging__facts dd {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+
+/* ------------------------------------------------------------ order list */
+.staging__side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 136px;
+}
+
+.orderlist {
+  list-style: none;
+  max-height: 470px;
+  overflow-y: auto;
+}
+
+.orderlist > li {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+
+.orderlist > li:last-child {
+  border-bottom: none;
+}
+
+.orderlist__row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 4px auto 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 18px 7px;
+  text-align: left;
+}
+
+.orderlist__row:hover {
+  background: var(--navy-soft);
+}
+
+.orderlist__row.is-open {
+  background: var(--coral-soft);
+}
+
+.orderlist__id {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.orderlist__count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--coral);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pallet count and types — the two facts a marshaller reads before the tag. */
+.orderlist__summary {
+  font-size: 12.5px;
+  color: var(--muted-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Selecting a pallet in the 3D view marks the order it came out of. */
+.orderlist > li.is-owner {
+  background: var(--navy-soft);
+}
+
+.orderlist > li.is-owner .orderlist__row {
+  background: transparent;
+}
+
+.orderlist__ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 18px;
+}
+
+.palletchip {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-strong);
+  background: var(--gray);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+  transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+
+.palletchip:hover {
+  color: var(--navy);
+  border-color: var(--line-strong);
+}
+
+.palletchip.is-selected {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--white);
+}
+
+.orderlist__detail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  padding: 12px 18px 4px;
+}
+
+.orderlist__detail dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.orderlist__detail dd {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  margin-top: 1px;
+}
+
+.orderlist__handling {
+  grid-column: 1 / -1;
+}
+
+.orderlist__handling dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.staging__generate {
+  width: 100%;
+}
+
+@media (max-width: 1180px) {
+  .staging {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .staging__side {
+    position: static;
+  }
+
+  .staging__canvas {
+    height: 440px;
+  }
+}
+
+/* The chevron is shared with the customer order cards; the staging list only
+   needs it to point the same way. */
+.orderlist .ordercard__chev {
+  color: var(--line-strong);
+  font-size: 15px;
+  transition: transform 0.14s;
+}
+
+.orderlist .ordercard__chev.is-open {
+  transform: rotate(90deg);
+}

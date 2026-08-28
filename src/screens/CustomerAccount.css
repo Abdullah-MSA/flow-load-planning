@@ -1,0 +1,236 @@
+/* Screen 1 — customer account and data completion. */
+
+.account__body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+/* A company account, not a line of text: initials, trading name, the person
+   who signs for it, and what they move. */
+.account__identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.account__avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--navy);
+  color: var(--white);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.account__company {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.account__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-strong);
+}
+
+.account__activity {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.account__facts {
+  display: flex;
+  gap: 34px;
+  flex-wrap: wrap;
+}
+
+.account__facts dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.account__facts dd {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+/* ---------------------------------------------------------------- orders */
+.orders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ordercard {
+  overflow: hidden;
+}
+
+.ordercard__head {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 20px;
+  text-align: left;
+  transition: background 0.12s;
+}
+
+.ordercard__head:hover {
+  background: var(--navy-soft);
+}
+
+.ordercard__id {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.ordercard__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted-strong);
+}
+
+.ordercard__meta strong {
+  color: var(--coral);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ordercard__dot {
+  color: var(--line-strong);
+}
+
+.ordercard__chev {
+  color: var(--line-strong);
+  font-size: 18px;
+  display: inline-block;
+  transition: transform 0.15s;
+}
+
+.ordercard__chev.is-open {
+  transform: rotate(90deg);
+}
+
+.ordercard__body {
+  border-top: 1px solid var(--line);
+  padding: 16px 20px 18px;
+}
+
+.ordercard__handling {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+/* ---------------------------------------------------------- pallet groups */
+.palletgroup {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.6fr 0.8fr 1fr 1fr 1fr 1.2fr;
+  gap: 12px;
+  align-items: end;
+  padding: 12px 14px;
+  background: var(--gray);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.palletgroup + .palletgroup {
+  margin-top: 8px;
+}
+
+.palletgroup__remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.palletgroup__remove:hover {
+  color: var(--coral-dark);
+  border-color: var(--coral-line);
+  background: var(--coral-soft);
+}
+
+/* ---------------------------------------------------------------- issues */
+.ordercard__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.ordercard__issues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.ordercard__issues--collapsed {
+  padding: 0 20px 14px 42px;
+  justify-content: flex-start;
+}
+
+.issue {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-line);
+  border-radius: 20px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.issue--ok {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: var(--success-line);
+}
+
+@media (max-width: 1100px) {
+  .palletgroup {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .ordercard__head {
+    grid-template-columns: auto 1fr;
+    row-gap: 8px;
+  }
+}

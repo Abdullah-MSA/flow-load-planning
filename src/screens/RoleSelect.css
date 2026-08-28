@@ -1,0 +1,79 @@
+.rolegate {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 48px 32px 72px;
+}
+
+.rolegate__panel {
+  width: 100%;
+  max-width: 620px;
+}
+
+.rolegate__title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.02em;
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.rolegate__options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.rolecard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 22px 22px 20px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s;
+}
+
+.rolecard:hover {
+  border-color: var(--coral-line);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.rolecard__mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--navy-soft);
+  color: var(--navy);
+  margin-bottom: 10px;
+}
+
+.rolecard:hover .rolecard__mark {
+  background: var(--coral-soft);
+  color: var(--coral-dark);
+}
+
+.rolecard__name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.rolecard__hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .rolegate__options {
+    grid-template-columns: 1fr;
+  }
+}

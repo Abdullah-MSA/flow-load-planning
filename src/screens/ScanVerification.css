@@ -1,0 +1,483 @@
+/* Screen 4 — employee scan and verification. Deliberately spare. */
+
+.page--narrow {
+  max-width: 860px;
+}
+
+.scanprogress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.scanprogress__track {
+  flex: 1;
+  height: 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.scanprogress__fill {
+  display: block;
+  height: 100%;
+  background: var(--coral);
+  transition: width 0.25s ease;
+}
+
+.scanprogress__count {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.scanprogress__count strong {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+/* ----------------------------------------------------------------- card */
+.scan {
+  overflow: hidden;
+  position: relative;
+  box-shadow: var(--shadow-md);
+}
+
+.scan__strip {
+  height: 4px;
+  width: 100%;
+}
+
+.scan__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px;
+  padding: 18px 20px 16px;
+  align-items: start;
+}
+
+.scan__step {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.scan__expected {
+  font-size: 46px;
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  margin: 4px 0 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scan__facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.scan__facts dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.scan__facts dd {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.scan__facts .coral {
+  color: var(--coral);
+}
+
+/* ------------------------------------------------------------- barcode */
+/* A drawn label, so the screen and the sticker on the pallet show the same
+   thing. Nothing scans it — it is what the loader is looking for. */
+.barcode {
+  margin-top: 14px;
+  padding: 12px 14px 9px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.barcode__bars {
+  display: flex;
+  align-items: stretch;
+  height: 52px;
+  gap: 0;
+}
+
+.barcode__bar {
+  background: var(--navy);
+  flex-shrink: 0;
+}
+
+.barcode__gap {
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.barcode__value {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  color: var(--muted-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------- scanner */
+.scanner {
+  position: relative;
+  height: 176px;
+  border-radius: var(--radius-sm);
+  background: var(--navy-soft);
+  border: 1px solid #d3e0ed;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--navy);
+  overflow: hidden;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.scanner--ok {
+  background: var(--success-soft);
+  border-color: var(--success-line);
+  color: var(--success);
+}
+
+.scanner--wrong {
+  background: var(--coral-soft);
+  border-color: var(--coral-line);
+  color: var(--coral-dark);
+}
+
+.scanner__prompt {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.scanner__glyph {
+  opacity: 0.85;
+}
+
+/* the four brackets of a scanner viewfinder */
+.scanner__corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid currentColor;
+  opacity: 0.55;
+}
+
+.scanner__corner--tl {
+  top: 14px;
+  left: 14px;
+  border-right: none;
+  border-bottom: none;
+  border-top-left-radius: 4px;
+}
+
+.scanner__corner--tr {
+  top: 14px;
+  right: 14px;
+  border-left: none;
+  border-bottom: none;
+  border-top-right-radius: 4px;
+}
+
+.scanner__corner--bl {
+  bottom: 14px;
+  left: 14px;
+  border-right: none;
+  border-top: none;
+  border-bottom-left-radius: 4px;
+}
+
+.scanner__corner--br {
+  bottom: 14px;
+  right: 14px;
+  border-left: none;
+  border-top: none;
+  border-bottom-right-radius: 4px;
+}
+
+.scanner__line {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  height: 2px;
+  background: var(--coral);
+  box-shadow: 0 0 10px rgba(244, 63, 70, 0.55);
+  border-radius: 2px;
+  animation: scansweep 2.1s ease-in-out infinite;
+}
+
+.scanner--ok .scanner__line,
+.scanner--wrong .scanner__line {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes scansweep {
+  0%,
+  100% {
+    top: 26px;
+  }
+  50% {
+    top: 148px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanner__line {
+    animation: none;
+    top: 87px;
+  }
+}
+
+/* ---------------------------------------------------------------- input */
+.scan__form {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.scan__input {
+  flex: 1;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 12px 14px;
+  text-transform: uppercase;
+}
+
+.scan__input::placeholder {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.scan__override {
+  display: block;
+  margin: 12px auto 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.scan__override:hover {
+  color: var(--navy);
+}
+
+/* --------------------------------------------------------------- result */
+.result {
+  margin: 0 20px 18px;
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  font-size: 13.5px;
+}
+
+.result strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+
+.result--ok {
+  background: var(--success-soft);
+  border: 1px solid var(--success-line);
+  color: var(--success);
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.result--ok strong {
+  margin-bottom: 0;
+}
+
+.result--ok span {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.result--wrong {
+  background: var(--coral-soft);
+  border: 1px solid var(--coral-line);
+  color: var(--coral-dark);
+}
+
+/* Three short lines, not a paragraph: what was scanned, whose it is, and what
+   the loader should be holding instead. */
+.result__headline {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.result__headline b {
+  font-variant-numeric: tabular-nums;
+}
+
+.result__line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--muted-strong);
+  font-size: 12.5px;
+  padding: 3px 0;
+}
+
+.result__line b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.result__line--expected {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--coral-line);
+}
+
+.result__line--expected b {
+  font-size: 20px;
+}
+
+.result--wrong .btn {
+  margin-top: 12px;
+}
+
+.result__block {
+  margin-top: 8px;
+  color: var(--muted-strong);
+}
+
+.result__id {
+  font-weight: 700;
+  color: var(--coral-dark);
+  font-variant-numeric: tabular-nums;
+}
+
+.result__block dl {
+  display: flex;
+  gap: 22px;
+  margin-top: 8px;
+}
+
+.result__block dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.result__block dd {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.result__expected {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--coral-line);
+  font-size: 12.5px;
+  color: var(--muted-strong);
+}
+
+.result__expected b {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+
+.result--wrong + .scan__override {
+  margin-top: 14px;
+}
+
+/* ------------------------------------------------------------- complete */
+.scandone {
+  text-align: center;
+  box-shadow: var(--shadow-md);
+}
+
+.scandone .card__body {
+  padding: 40px 24px;
+}
+
+.scandone__icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 26px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+}
+
+.scandone__title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.02em;
+}
+
+.scandone__text {
+  font-size: 13.5px;
+  color: var(--muted-strong);
+  margin: 6px 0 22px;
+}
+
+/* --------------------------------------------- supervisor authorisation */
+.modal__error {
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--coral-dark);
+}
+
+@media (max-width: 720px) {
+  .scan__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

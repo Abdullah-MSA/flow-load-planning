@@ -1,22 +1,16 @@
-export const STEPS = [
-  "Orders & Trucks",
-  "AI Load Plan",
-  "Digital Twin",
-  "Loading Execution",
-  "Final Verification",
-] as const;
-
 interface Props {
+  /** The route's own steps — the customer's two, or operations' four */
+  steps: readonly string[];
   current: number;
   /** Highest step reached so far — earlier steps stay clickable */
   reached: number;
   onNavigate: (step: number) => void;
 }
 
-export default function StepIndicator({ current, reached, onNavigate }: Props) {
+export default function StepIndicator({ steps, current, reached, onNavigate }: Props) {
   return (
     <nav className="steps" aria-label="Workflow steps">
-      {STEPS.map((label, index) => {
+      {steps.map((label, index) => {
         const step = index + 1;
         const state =
           step === current ? "current" : step < current ? "done" : "todo";

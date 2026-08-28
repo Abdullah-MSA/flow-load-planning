@@ -3,11 +3,12 @@ import type { PlacedPallet, Truck } from "../data/types";
 interface Props {
   truck: Truck;
   placed: PlacedPallet[];
-  /** Only pallets loaded up to this sequence number are drawn (used by the simulation) */
+  /** Only pallets loaded up to this sequence number are drawn */
   visibleUpTo?: number;
   selectedPalletId?: string | null;
-  /** Order the loading team should place next — its whole block is outlined */
+  /** The pallet or order the dock should handle next — outlined, not filled */
   highlightOrderId?: string | null;
+  highlightPalletId?: string | null;
   /** Colour pallets by weight instead of by order */
   colorBy?: "order" | "weight";
   /** Draw dimension lines, position codes and the scale bar */
@@ -15,9 +16,8 @@ interface Props {
   onSelect?: (palletId: string) => void;
 }
 
-/** Real trailer footprint in centimetres — a 13.6 m curtainsider */
-const SLOT_LENGTH_CM = 100; // along the trailer
-const SLOT_WIDTH_CM = 120; // across the trailer
+/** Millimetres to drawing units */
+const SCALE = 0.062;
 
 /** Light-to-dark ramp for the weight overlay */
 const WEIGHT_RAMP = ["#DCE7F2", "#A9C3DC", "#6E97C0", "#35699E", "#174A7E"];
@@ -31,9 +31,10 @@ function weightColor(weight: number, min: number, max: number): string {
 /**
  * Plan view of the trailer, drawn to scale.
  *
- * Two rows, A and B, running from the nose on the left to the door on the
- * right. One cell is one pallet slot at its real 100 x 120 cm footprint, with
- * the deck boards and fork openings drawn so a block reads as a pallet.
+ * The nose is on the left and the doors on the right, and every pallet is drawn
+ * at the footprint it actually occupies — so an American pallet is visibly
+ * wider and shallower than a Euro pallet standing next to it, and the empty
+ * floor at the door is the real empty floor, not a rounding.
  */
 export default function TopView({
   truck,
@@ -41,34 +42,34 @@ export default function TopView({
   visibleUpTo = Number.MAX_SAFE_INTEGER,
   selectedPalletId,
   highlightOrderId,
+  highlightPalletId,
   colorBy = "order",
   showDimensions = false,
   onSelect,
 }: Props) {
-  const columns = Math.ceil(truck.palletCapacity / 2);
+  const bodyW = truck.innerLengthMm * SCALE;
+  const bodyH = truck.innerWidthMm * SCALE;
 
-  // 1 cm of trailer = 0.26 units of the drawing
-  const scale = 0.26;
-  const cellW = SLOT_LENGTH_CM * scale;
-  const cellH = SLOT_WIDTH_CM * scale;
-  const gap = 1.4;
+  const padLeft = 58;
+  const padTop = showDimensions ? 40 : 20;
+  const width = padLeft + bodyW + 40;
+  const height = padTop + bodyH + (showDimensions ? 54 : 26);
 
-  const padLeft = 74;
-  const padTop = showDimensions ? 44 : 24;
-  const bodyW = columns * cellW;
-  const bodyH = 2 * cellH;
-  const width = padLeft + bodyW + 34;
-  const height = padTop + bodyH + (showDimensions ? 62 : 32);
-
-  const x = (index: number) => padLeft + (index - 1) * cellW;
-  const y = (row: "A" | "B") => padTop + (row === "A" ? 0 : cellH);
+  /** Pallet centre in millimetres to a drawing coordinate */
+  const px = (xMm: number) => padLeft + xMm * SCALE;
+  const py = (yMm: number) => padTop + (yMm + truck.innerWidthMm / 2) * SCALE;
 
   const weights = placed.map((item) => item.pallet.weightKg);
   const minWeight = Math.min(...weights, 0);
   const maxWeight = Math.max(...weights, 1);
 
-  const lengthM = ((columns * SLOT_LENGTH_CM) / 100).toFixed(2);
-  const widthM = ((2 * SLOT_WIDTH_CM) / 100).toFixed(2);
+  const lengthM = (truck.innerLengthMm / 1000).toFixed(2);
+  const widthM = (truck.innerWidthMm / 1000).toFixed(2);
+
+  const usedMm = placed.reduce(
+    (max, item) => Math.max(max, item.position.xCenterMm + item.position.depthMm / 2),
+    0,
+  );
 
   return (
     <svg
@@ -78,27 +79,6 @@ export default function TopView({
       aria-label={`Plan view of ${truck.id}`}
     >
       <defs>
-        {/* fork entry openings, drawn once and reused by every pallet */}
-        <pattern id="forkSlots" width={cellW} height={cellH} patternUnits="userSpaceOnUse">
-          <rect
-            x={cellW * 0.16}
-            y={cellH * 0.3}
-            width={cellW * 0.68}
-            height={cellH * 0.12}
-            fill="#000"
-            opacity="0.16"
-            rx="0.6"
-          />
-          <rect
-            x={cellW * 0.16}
-            y={cellH * 0.58}
-            width={cellW * 0.68}
-            height={cellH * 0.12}
-            fill="#000"
-            opacity="0.16"
-            rx="0.6"
-          />
-        </pattern>
         <filter id="cellShadow" x="-30%" y="-30%" width="170%" height="170%">
           <feDropShadow dx="0" dy="0.5" stdDeviation="0.6" floodOpacity="0.25" />
         </filter>
@@ -106,17 +86,17 @@ export default function TopView({
 
       {/* ------------------------------------------------------------ cab */}
       <path
-        d={`M ${padLeft - 48} ${padTop + 4}
-            h 32 a 5 5 0 0 1 5 5 v ${bodyH - 18} a 5 5 0 0 1 -5 5 h -32 z`}
+        d={`M ${padLeft - 42} ${padTop + 3}
+            h 28 a 4 4 0 0 1 4 4 v ${bodyH - 14} a 4 4 0 0 1 -4 4 h -28 z`}
         fill="#e5e7eb"
         stroke="#9aa4b2"
         strokeWidth="1"
       />
       <text
-        x={padLeft - 31}
-        y={padTop + bodyH / 2 + 3}
+        x={padLeft - 28}
+        y={padTop + bodyH / 2 + 2.6}
         textAnchor="middle"
-        fontSize="7"
+        fontSize="6.5"
         fill="#6b7280"
         fontWeight="700"
       >
@@ -125,32 +105,37 @@ export default function TopView({
 
       {/* -------------------------------------------------------- trailer */}
       <rect
-        x={padLeft - 3.5}
-        y={padTop - 3.5}
-        width={bodyW + 7}
-        height={bodyH + 7}
+        x={padLeft - 3}
+        y={padTop - 3}
+        width={bodyW + 6}
+        height={bodyH + 6}
         rx="3"
         fill="#ffffff"
         stroke="#174a7e"
-        strokeWidth="1.8"
+        strokeWidth="1.6"
+      />
+      <rect
+        x={padLeft}
+        y={padTop}
+        width={bodyW}
+        height={bodyH}
+        fill="#fafbfc"
+        stroke="#e5e7eb"
+        strokeWidth="0.5"
       />
 
-      {/* empty slots */}
-      {Array.from({ length: columns }, (_, i) => i + 1).flatMap((index) =>
-        (["A", "B"] as const).map((row) => (
-          <rect
-            key={`slot-${row}${index}`}
-            x={x(index) + gap / 2}
-            y={y(row) + gap / 2}
-            width={cellW - gap}
-            height={cellH - gap}
-            rx="1.5"
-            fill="#fafbfc"
-            stroke="#e5e7eb"
-            strokeWidth="0.5"
-            strokeDasharray="2 1.6"
-          />
-        )),
+      {/* floor still free behind the last row */}
+      {usedMm > 0 && usedMm < truck.innerLengthMm && (
+        <rect
+          x={px(usedMm)}
+          y={padTop}
+          width={(truck.innerLengthMm - usedMm) * SCALE}
+          height={bodyH}
+          fill="#f3f4f6"
+          stroke="#e5e7eb"
+          strokeWidth="0.4"
+          strokeDasharray="2 1.6"
+        />
       )}
 
       {/* ------------------------------------------------------- pallets */}
@@ -158,167 +143,138 @@ export default function TopView({
         if (item.loadingSequence > visibleUpTo) return null;
 
         const selected = item.pallet.id === selectedPalletId;
-        const inNextOrder = item.order.id === highlightOrderId;
-        const dim = Boolean(selectedPalletId) && !selected;
+        const isNext = item.pallet.id === highlightPalletId;
+        const inOrder = item.order.id === highlightOrderId;
+        const dim = Boolean(selectedPalletId) && !selected && !inOrder;
+
         const fill =
           colorBy === "weight"
             ? weightColor(item.pallet.weightKg, minWeight, maxWeight)
             : item.order.color;
 
-        const px = x(item.position.index) + gap / 2;
-        const py = y(item.position.row) + gap / 2;
-        const pw = cellW - gap;
-        const ph = cellH - gap;
+        const w = item.position.depthMm * SCALE;
+        const h = item.position.acrossMm * SCALE;
+        const x = px(item.position.xCenterMm) - w / 2;
+        const y = py(item.position.yCenterMm) - h / 2;
 
         return (
           <g
             key={item.pallet.id}
             className={`topview__pallet${onSelect ? " topview__pallet--clickable" : ""}`}
             onClick={onSelect ? () => onSelect(item.pallet.id) : undefined}
-            opacity={dim ? 0.55 : 1}
+            opacity={dim ? 0.5 : 1}
           >
-            <rect
-              x={px}
-              y={py}
-              width={pw}
-              height={ph}
-              rx="1.5"
-              fill={fill}
-              filter="url(#cellShadow)"
-            />
-            {/* deck boards */}
-            <g opacity="0.32">
-              {[0.22, 0.5, 0.78].map((t) => (
+            <rect x={x} y={y} width={w} height={h} rx="1.2" fill={fill} filter="url(#cellShadow)" />
+
+            {/* deck boards, so a block reads as a pallet */}
+            <g opacity="0.3">
+              {[0.24, 0.5, 0.76].map((t) => (
                 <line
                   key={t}
-                  x1={px + pw * 0.08}
-                  y1={py + ph * t}
-                  x2={px + pw * 0.92}
-                  y2={py + ph * t}
+                  x1={x + w * 0.08}
+                  y1={y + h * t}
+                  x2={x + w * 0.92}
+                  y2={y + h * t}
                   stroke="#ffffff"
-                  strokeWidth="0.7"
+                  strokeWidth="0.6"
                 />
               ))}
             </g>
-            {/* fork openings */}
-            <rect x={px} y={py} width={pw} height={ph} rx="1.5" fill="url(#forkSlots)" />
+
+            {/* fork entry openings on the door-facing edge */}
+            <g opacity="0.18">
+              {[0.3, 0.62].map((t) => (
+                <rect
+                  key={t}
+                  x={x + w * 0.15}
+                  y={y + h * t}
+                  width={w * 0.7}
+                  height={h * 0.1}
+                  fill="#000000"
+                  rx="0.5"
+                />
+              ))}
+            </g>
 
             <rect
-              x={px}
-              y={py}
-              width={pw}
-              height={ph}
-              rx="1.5"
+              x={x}
+              y={y}
+              width={w}
+              height={h}
+              rx="1.2"
               fill="none"
-              stroke={selected ? "#111827" : inNextOrder ? "#f43f46" : "#ffffff"}
-              strokeWidth={selected || inNextOrder ? 1.8 : 0.7}
-              strokeDasharray={inNextOrder && !selected ? "3 2" : undefined}
+              stroke={selected || isNext ? "#111827" : inOrder ? "#f43f46" : "#ffffff"}
+              strokeWidth={selected || isNext || inOrder ? 1.6 : 0.6}
+              strokeDasharray={isNext && !selected ? "3 2" : undefined}
             />
 
-            {showDimensions && pw > 18 && (
+            {w > 16 && (
               <text
-                x={px + pw / 2}
-                y={py + ph / 2 + 2.4}
+                x={x + w / 2}
+                y={y + h / 2 + 2.2}
                 textAnchor="middle"
-                fontSize="6.4"
+                fontSize="6"
                 fontWeight="700"
                 fill="#ffffff"
-                opacity="0.92"
+                opacity="0.94"
                 pointerEvents="none"
               >
-                {item.position.code}
+                {item.pallet.id}
               </text>
             )}
 
+            {/* One text node: an SVG title with several children is rendered
+                as markup by the browser rather than shown as a tooltip. */}
             <title>
-              {item.pallet.id} · {item.order.id} · {item.position.code} ·{" "}
-              {item.pallet.weightKg} kg ·{" "}
-              {item.pallet.dimensions.length}×{item.pallet.dimensions.width}×
-              {item.pallet.dimensions.height} cm
+              {`${item.pallet.id} · ${item.order.id} · ${item.position.code} · ` +
+                `${item.pallet.footprintMm.lengthMm}×${item.pallet.footprintMm.widthMm}×` +
+                `${item.pallet.heightMm} mm · ${item.pallet.weightKg} kg`}
             </title>
           </g>
         );
       })}
 
-      {/* ---------------------------------------------------- row labels */}
-      {(["A", "B"] as const).map((row) => (
-        <text
-          key={row}
-          x={padLeft - 11}
-          y={y(row) + cellH / 2 + 3.2}
-          textAnchor="middle"
-          fontSize="9.5"
-          fontWeight="800"
-          fill="#174a7e"
-        >
-          {row}
-        </text>
-      ))}
-
-      {/* -------------------------------------------------- column ruler */}
-      {Array.from({ length: columns }, (_, i) => i + 1)
-        .filter((index) => index === 1 || index % 5 === 0)
-        .map((index) => (
-          <text
-            key={`ruler-${index}`}
-            x={x(index) + cellW / 2}
-            y={padTop - 7}
-            textAnchor="middle"
-            fontSize="7"
-            fill="#9aa4b2"
-            fontWeight="600"
-          >
-            {index}
-          </text>
-        ))}
+      {/* ---------------------------------------------------- row markers */}
+      {showDimensions &&
+        [...new Map(placed.map((item) => [item.position.row, item.position])).values()].map(
+          (position) => (
+            <text
+              key={position.row}
+              x={px(position.xCenterMm)}
+              y={padTop - 6}
+              textAnchor="middle"
+              fontSize="6"
+              fill="#9aa4b2"
+              fontWeight="600"
+            >
+              R{position.row}
+            </text>
+          ),
+        )}
 
       {/* ------------------------------------------------ dimension lines */}
       {showDimensions && (
         <g className="topview__dims">
-          {/* overall length */}
           <g stroke="#6b7280" strokeWidth="0.6">
-            <line x1={padLeft} y1={padTop - 24} x2={padLeft + bodyW} y2={padTop - 24} />
-            <line x1={padLeft} y1={padTop - 28} x2={padLeft} y2={padTop - 20} />
-            <line
-              x1={padLeft + bodyW}
-              y1={padTop - 28}
-              x2={padLeft + bodyW}
-              y2={padTop - 20}
-            />
+            <line x1={padLeft} y1={padTop - 22} x2={padLeft + bodyW} y2={padTop - 22} />
+            <line x1={padLeft} y1={padTop - 26} x2={padLeft} y2={padTop - 18} />
+            <line x1={padLeft + bodyW} y1={padTop - 26} x2={padLeft + bodyW} y2={padTop - 18} />
           </g>
-          <rect
-            x={padLeft + bodyW / 2 - 26}
-            y={padTop - 30}
-            width="52"
-            height="12"
-            rx="2"
-            fill="#ffffff"
-          />
+          <rect x={padLeft + bodyW / 2 - 24} y={padTop - 28} width="48" height="11" rx="2" fill="#ffffff" />
           <text
             x={padLeft + bodyW / 2}
-            y={padTop - 21}
+            y={padTop - 20}
             textAnchor="middle"
-            fontSize="8"
+            fontSize="7.5"
             fontWeight="700"
             fill="#174a7e"
           >
             {lengthM} m
           </text>
 
-          {/* overall width */}
           <g stroke="#6b7280" strokeWidth="0.6">
-            <line
-              x1={padLeft + bodyW + 14}
-              y1={padTop}
-              x2={padLeft + bodyW + 14}
-              y2={padTop + bodyH}
-            />
-            <line
-              x1={padLeft + bodyW + 10}
-              y1={padTop}
-              x2={padLeft + bodyW + 18}
-              y2={padTop}
-            />
+            <line x1={padLeft + bodyW + 14} y1={padTop} x2={padLeft + bodyW + 14} y2={padTop + bodyH} />
+            <line x1={padLeft + bodyW + 10} y1={padTop} x2={padLeft + bodyW + 18} y2={padTop} />
             <line
               x1={padLeft + bodyW + 10}
               y1={padTop + bodyH}
@@ -328,67 +284,56 @@ export default function TopView({
           </g>
           <text
             x={padLeft + bodyW + 21}
-            y={padTop + bodyH / 2 + 3}
-            fontSize="8"
+            y={padTop + bodyH / 2 + 2.6}
+            fontSize="7.5"
             fontWeight="700"
             fill="#174a7e"
           >
             {widthM} m
           </text>
 
-          {/* one pallet, called out */}
-          <g stroke="#f43f46" strokeWidth="0.6">
-            <line
-              x1={padLeft}
-              y1={padTop + bodyH + 12}
-              x2={padLeft + cellW}
-              y2={padTop + bodyH + 12}
-            />
-            <line
-              x1={padLeft}
-              y1={padTop + bodyH + 9}
-              x2={padLeft}
-              y2={padTop + bodyH + 15}
-            />
-            <line
-              x1={padLeft + cellW}
-              y1={padTop + bodyH + 9}
-              x2={padLeft + cellW}
-              y2={padTop + bodyH + 15}
-            />
-          </g>
-          <text
-            x={padLeft + cellW + 6}
-            y={padTop + bodyH + 15}
-            fontSize="7.5"
-            fontWeight="700"
-            fill="#f43f46"
-          >
-            1 pallet slot — {SLOT_LENGTH_CM} × {SLOT_WIDTH_CM} cm
-          </text>
+          {/* floor actually used */}
+          {usedMm > 0 && (
+            <>
+              <g stroke="#f43f46" strokeWidth="0.6">
+                <line x1={padLeft} y1={padTop + bodyH + 11} x2={px(usedMm)} y2={padTop + bodyH + 11} />
+                <line x1={padLeft} y1={padTop + bodyH + 8} x2={padLeft} y2={padTop + bodyH + 14} />
+                <line x1={px(usedMm)} y1={padTop + bodyH + 8} x2={px(usedMm)} y2={padTop + bodyH + 14} />
+              </g>
+              <text
+                x={px(usedMm) + 5}
+                y={padTop + bodyH + 14}
+                fontSize="7"
+                fontWeight="700"
+                fill="#f43f46"
+              >
+                {(usedMm / 1000).toFixed(2)} m loaded
+              </text>
+            </>
+          )}
 
-          {/* scale bar */}
-          <g transform={`translate(${padLeft + bodyW - 5 * cellW}, ${padTop + bodyH + 30})`}>
+          {/* scale bar, five metres */}
+          <g transform={`translate(${padLeft}, ${padTop + bodyH + 28})`}>
             {[0, 1, 2, 3, 4].map((i) => (
               <rect
                 key={i}
-                x={i * cellW}
+                x={i * 1000 * SCALE}
                 y={0}
-                width={cellW}
-                height="3.2"
+                width={1000 * SCALE}
+                height="3"
                 fill={i % 2 ? "#ffffff" : "#174a7e"}
                 stroke="#174a7e"
                 strokeWidth="0.4"
               />
             ))}
-            <text x="0" y="11" fontSize="6.5" fill="#6b7280" fontWeight="600">
+            <text x="0" y="10" fontSize="6" fill="#6b7280" fontWeight="600">
               0
             </text>
             <text
-              x={5 * cellW}
-              y="11"
+              x={5000 * SCALE}
+              y="10"
               textAnchor="end"
-              fontSize="6.5"
+              fontSize="6"
               fill="#6b7280"
               fontWeight="600"
             >
@@ -399,20 +344,14 @@ export default function TopView({
       )}
 
       {/* ------------------------------------------------------ direction */}
-      <text
-        x={padLeft}
-        y={height - 6}
-        fontSize="7.5"
-        fill="#6b7280"
-        fontWeight="700"
-      >
+      <text x={padLeft} y={height - 4} fontSize="7" fill="#6b7280" fontWeight="700">
         NOSE — loaded first
       </text>
       <text
         x={padLeft + bodyW}
-        y={height - 6}
+        y={height - 4}
         textAnchor="end"
-        fontSize="7.5"
+        fontSize="7"
         fill="#f43f46"
         fontWeight="700"
       >

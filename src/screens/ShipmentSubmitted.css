@@ -1,0 +1,86 @@
+/* Customer route, step 2 — the handover receipt. */
+
+.submitted {
+  margin-top: 40px;
+}
+
+.submitted .card__body {
+  padding: 36px 32px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.submitted__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success-line);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.submitted__title {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.02em;
+  margin-top: 14px;
+}
+
+.submitted__account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  margin-top: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--gray);
+}
+
+.submitted__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  width: 100%;
+  margin: 24px 0 26px;
+  text-align: left;
+}
+
+.submitted__facts dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.submitted__facts dd {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+  margin-top: 3px;
+}
+
+.submitted__facts .coral {
+  color: var(--coral);
+}
+
+@media (max-width: 720px) {
+  .submitted__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Declared here too, so the receipt is not styled by another screen's import. */
+.page--narrow {
+  max-width: 720px;
+}

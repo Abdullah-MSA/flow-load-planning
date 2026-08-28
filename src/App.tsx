@@ -1,116 +1,182 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import StepIndicator from "./components/StepIndicator";
 import Topbar from "./components/Topbar";
-import { HUB, ORDERS, TRUCKS } from "./data/dataset";
+import { ACCOUNT, HUB, ORDERS, TRUCK, planIdFor } from "./data/dataset";
+import { STAFF_STEPS, type Role } from "./data/roles";
+import { buildSubmission, submittableOrders, type Submission } from "./data/submission";
+import type { CustomerOrder } from "./data/types";
 import { arrangeLoad } from "./engine/arrangement";
-import {
-  alternativePlan,
-  bestPlan,
-  recommendTruck,
-  type PlanCandidate,
-} from "./engine/optimizer";
-import AiLoadPlan from "./screens/AiLoadPlan";
-import DigitalTwin from "./screens/DigitalTwin";
+import { bestPlan, type PlanCandidate } from "./engine/optimizer";
+import type { ScanEvent } from "./engine/verification";
+import CustomerAccount from "./screens/CustomerAccount";
 import FinalVerification from "./screens/FinalVerification";
-import LoadingExecution from "./screens/LoadingExecution";
-import OrdersAndTrucks from "./screens/OrdersAndTrucks";
+import LoadPlan from "./screens/LoadPlan";
+import OrderStaging from "./screens/OrderStaging";
+import RoleSelect from "./screens/RoleSelect";
+import ScanVerification from "./screens/ScanVerification";
+import ShipmentSubmitted from "./screens/ShipmentSubmitted";
 
+/**
+ * The shell.
+ *
+ * Two routes over one shipment. The customer declares it and hands it over;
+ * Flow plans, loads and verifies what was handed over. Both read the same
+ * `orders` array, which is why a dimension typed on the customer screen shows
+ * up in the geometry, the twin and the scan sequence without being copied
+ * anywhere — there is only one copy of it.
+ */
 export default function App() {
-  const recommended = useMemo(() => recommendTruck(ORDERS, TRUCKS), []);
-  const [truckId, setTruckId] = useState(recommended?.id ?? TRUCKS[0].id);
-  const [step, setStep] = useState(1);
-  const [reached, setReached] = useState(1);
-  const [plan, setPlan] = useState<PlanCandidate | null>(null);
-  const [showingAlternative, setShowingAlternative] = useState(false);
-  const [loadedOrders, setLoadedOrders] = useState(0);
+  const [role, setRole] = useState<Role | null>(null);
+  const [orders, setOrders] = useState<CustomerOrder[]>(ORDERS);
+  const [submission, setSubmission] = useState<Submission | null>(null);
+  const [submissionCount, setSubmissionCount] = useState(0);
 
-  const truck = TRUCKS.find((item) => item.id === truckId)!;
-  const alternative = useMemo(() => alternativePlan(ORDERS, truck), [truck]);
+  const [customerStep, setCustomerStep] = useState(1);
+  const [staffStep, setStaffStep] = useState(1);
+  const [staffReached, setStaffReached] = useState(1);
+
+  const [plan, setPlan] = useState<PlanCandidate | null>(null);
+  const [events, setEvents] = useState<ScanEvent[]>([]);
+
+  const truck = TRUCK;
+  const planId = planIdFor(truck.id);
   const placed = useMemo(() => (plan ? arrangeLoad(plan, truck) : []), [plan, truck]);
 
-  const goTo = (next: number) => {
-    setStep(next);
-    setReached((current) => Math.max(current, next));
+  const goToStaff = (next: number) => {
+    setStaffStep(next);
+    setStaffReached((current) => Math.max(current, next));
+  };
+
+  /**
+   * Editing the shipment invalidates everything built on top of it — the plan,
+   * the scan log, and the handover itself. A plan for pallets that have since
+   * changed size is worse than no plan.
+   */
+  const handleOrdersChange = useCallback((next: CustomerOrder[]) => {
+    setOrders(next);
+    setPlan(null);
+    setEvents([]);
+    setSubmission(null);
+    setStaffStep(1);
+    setStaffReached(1);
+  }, []);
+
+  const submitShipment = () => {
+    const sequence = submissionCount + 1;
+    setSubmissionCount(sequence);
+    setSubmission(buildSubmission(ACCOUNT.id, submittableOrders(orders), sequence));
+    setCustomerStep(2);
   };
 
   const generatePlan = () => {
-    setPlan(bestPlan(ORDERS, truck));
-    setShowingAlternative(false);
-    setLoadedOrders(0);
-    goTo(2);
+    setPlan(bestPlan(orders, truck));
+    setEvents([]);
+    goToStaff(2);
   };
 
-  const showAlternative = () => {
-    if (!alternative) return;
-    setPlan(alternative);
-    setShowingAlternative(true);
-    setLoadedOrders(0);
+  const startLoading = () => {
+    setEvents([]);
+    goToStaff(3);
   };
 
-  const restoreBest = () => {
-    setPlan(bestPlan(ORDERS, truck));
-    setShowingAlternative(false);
-    setLoadedOrders(0);
+  const switchRole = () => {
+    setRole(null);
+    setCustomerStep(1);
+    setStaffStep(1);
   };
 
+  if (!role) {
+    return (
+      <div className="app">
+        <Topbar hub={HUB} />
+        <RoleSelect onChoose={setRole} />
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------- customer route
+  if (role === "customer") {
+    return (
+      <div className="app">
+        <Topbar hub={HUB} role="customer" onSwitchRole={switchRole} />
+
+        {customerStep === 1 ? (
+          <CustomerAccount
+            account={ACCOUNT}
+            orders={orders}
+            truck={truck}
+            submitted={false}
+            onOrdersChange={handleOrdersChange}
+            onSubmit={submitShipment}
+          />
+        ) : (
+          <ShipmentSubmitted
+            account={ACCOUNT}
+            submission={submission}
+            onEdit={() => setCustomerStep(1)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------- operations route
   return (
     <div className="app">
-      <Topbar hub={HUB} truckId={step > 1 ? truck.id : undefined} />
-      <StepIndicator current={step} reached={reached} onNavigate={goTo} />
+      <Topbar
+        hub={HUB}
+        truckId={staffStep >= 2 ? truck.id : undefined}
+        role="staff"
+        onSwitchRole={switchRole}
+      />
+      <StepIndicator
+        steps={STAFF_STEPS}
+        current={staffStep}
+        reached={staffReached}
+        onNavigate={goToStaff}
+      />
 
-      {step === 1 && (
-        <OrdersAndTrucks
-          orders={ORDERS}
-          trucks={TRUCKS}
-          selectedTruckId={truckId}
-          recommendedTruckId={recommended?.id}
-          onSelectTruck={setTruckId}
+      {staffStep === 1 && (
+        <OrderStaging
+          orders={orders}
+          truck={truck}
+          submission={submission}
           onGenerate={generatePlan}
         />
       )}
 
-      {step === 2 && plan && (
-        <AiLoadPlan
+      {staffStep === 2 && plan && (
+        <LoadPlan
           plan={plan}
           truck={truck}
           placed={placed}
-          showingAlternative={showingAlternative}
-          alternativeAvailable={Boolean(alternative)}
-          onRegenerate={showAlternative}
-          onRestoreBest={restoreBest}
-          onReviewTwin={() => goTo(3)}
+          planId={planId}
+          onBack={() => goToStaff(1)}
+          onStartLoading={startLoading}
         />
       )}
 
-      {step === 3 && plan && (
-        <DigitalTwin
-          plan={plan}
+      {staffStep === 3 && plan && (
+        <ScanVerification
           truck={truck}
+          planId={planId}
           placed={placed}
-          onStartLoading={() => goTo(4)}
-          onBack={() => goTo(2)}
+          events={events}
+          onScan={(event) => setEvents((current) => [...current, event])}
+          onBack={() => goToStaff(2)}
+          onReviewFinalLoad={() => goToStaff(4)}
         />
       )}
 
-      {step === 4 && plan && (
-        <LoadingExecution
-          plan={plan}
-          truck={truck}
-          placed={placed}
-          loadedOrders={loadedOrders}
-          onLoadedOrdersChange={setLoadedOrders}
-          onReviewFinalLoad={() => goTo(5)}
-          onBack={() => goTo(3)}
-        />
-      )}
-
-      {step === 5 && plan && (
+      {staffStep === 4 && plan && (
         <FinalVerification
           plan={plan}
           truck={truck}
+          planId={planId}
           placed={placed}
-          onBack={() => goTo(4)}
+          events={events}
+          onBack={() => goToStaff(3)}
         />
       )}
     </div>
