@@ -7,7 +7,7 @@ import { STAFF_STEPS, type Role } from "./data/roles";
 import { buildSubmission, submittableOrders, type Submission } from "./data/submission";
 import type { CustomerOrder } from "./data/types";
 import { arrangeLoad } from "./engine/arrangement";
-import { bestPlan, type PlanCandidate } from "./engine/optimizer";
+import { planFleet, type FleetPlan } from "./engine/fleet";
 import type { ScanEvent } from "./engine/verification";
 import CustomerAccount from "./screens/CustomerAccount";
 import FinalVerification from "./screens/FinalVerification";
@@ -36,12 +36,25 @@ export default function App() {
   const [staffStep, setStaffStep] = useState(1);
   const [staffReached, setStaffReached] = useState(1);
 
-  const [plan, setPlan] = useState<PlanCandidate | null>(null);
-  const [events, setEvents] = useState<ScanEvent[]>([]);
+  const [fleet, setFleet] = useState<FleetPlan | null>(null);
+  const [activeTruck, setActiveTruck] = useState(0);
 
-  const truck = TRUCK;
+  /**
+   * Scan events, kept per trailer.
+   *
+   * Two trucks are loaded by two people at two doors, and a scan belongs to the
+   * truck it was taken at. Keying the log by truck id means switching trailers
+   * shows that trailer's progress rather than a total nobody can act on.
+   */
+  const [eventsByTruck, setEventsByTruck] = useState<Record<string, ScanEvent[]>>({});
+
+  /** The trailer currently being looked at — truck one until told otherwise. */
+  const load = fleet?.loads[activeTruck] ?? null;
+  const truck = load?.truck ?? TRUCK;
+  const plan = load?.plan ?? null;
   const planId = planIdFor(truck.id);
   const placed = useMemo(() => (plan ? arrangeLoad(plan, truck) : []), [plan, truck]);
+  const events = eventsByTruck[truck.id] ?? [];
 
   const goToStaff = (next: number) => {
     setStaffStep(next);
@@ -55,8 +68,9 @@ export default function App() {
    */
   const handleOrdersChange = useCallback((next: CustomerOrder[]) => {
     setOrders(next);
-    setPlan(null);
-    setEvents([]);
+    setFleet(null);
+    setActiveTruck(0);
+    setEventsByTruck({});
     setSubmission(null);
     setStaffStep(1);
     setStaffReached(1);
@@ -70,15 +84,31 @@ export default function App() {
   };
 
   const generatePlan = () => {
-    setPlan(bestPlan(orders, truck));
-    setEvents([]);
+    // Truck one is filled by the existing planner; anything left that could
+    // still travel goes on a second trailer rather than being deferred for the
+    // sole reason that truck one ran out of floor.
+    setFleet(planFleet(orders, TRUCK));
+    setActiveTruck(0);
+    setEventsByTruck({});
     goToStaff(2);
   };
 
+  const selectTruck = (index: number) => {
+    setActiveTruck(index);
+    setStaffStep(2);
+    setStaffReached((current) => Math.min(current, 2));
+  };
+
   const startLoading = () => {
-    setEvents([]);
+    setEventsByTruck((current) => ({ ...current, [truck.id]: [] }));
     goToStaff(3);
   };
+
+  const recordScan = (event: ScanEvent) =>
+    setEventsByTruck((current) => ({
+      ...current,
+      [truck.id]: [...(current[truck.id] ?? []), event],
+    }));
 
   const switchRole = () => {
     setRole(null);
@@ -105,7 +135,7 @@ export default function App() {
           <CustomerAccount
             account={ACCOUNT}
             orders={orders}
-            truck={truck}
+            truck={TRUCK}
             submitted={false}
             onOrdersChange={handleOrdersChange}
             onSubmit={submitShipment}
@@ -140,18 +170,21 @@ export default function App() {
       {staffStep === 1 && (
         <OrderStaging
           orders={orders}
-          truck={truck}
+          truck={TRUCK}
           submission={submission}
           onGenerate={generatePlan}
         />
       )}
 
-      {staffStep === 2 && plan && (
+      {staffStep === 2 && plan && fleet && (
         <LoadPlan
           plan={plan}
           truck={truck}
           placed={placed}
           planId={planId}
+          fleet={fleet}
+          activeTruck={activeTruck}
+          onSelectTruck={selectTruck}
           onBack={() => goToStaff(1)}
           onStartLoading={startLoading}
         />
@@ -163,7 +196,7 @@ export default function App() {
           planId={planId}
           placed={placed}
           events={events}
-          onScan={(event) => setEvents((current) => [...current, event])}
+          onScan={recordScan}
           onBack={() => goToStaff(2)}
           onReviewFinalLoad={() => goToStaff(4)}
         />

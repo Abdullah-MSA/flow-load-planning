@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ACCOUNT, ORDERS, TRUCK, planIdFor } from "../data/dataset";
 import { ROLES } from "../data/roles";
+import { updateOrder } from "../data/orderEdits";
 import { buildSubmission, submittableOrders } from "../data/submission";
 import { arrangeLoad } from "../engine/arrangement";
+import { planFleet } from "../engine/fleet";
 import { completedOrders } from "../engine/fixtures";
 import { bestPlan } from "../engine/optimizer";
 import type { ScanEvent } from "../engine/verification";
@@ -30,6 +32,7 @@ const complete = completedOrders();
 const plan = bestPlan(complete, TRUCK)!;
 const placed = arrangeLoad(plan, TRUCK);
 const planId = planIdFor(TRUCK.id);
+const fleet = planFleet(complete, TRUCK);
 
 const scanAll = (): ScanEvent[] =>
   placed.map((item) => ({
@@ -211,6 +214,9 @@ describe("operations — the load plan", () => {
       truck={TRUCK}
       placed={placed}
       planId={planId}
+      fleet={fleet}
+      activeTruck={0}
+      onSelectTruck={noop}
       onBack={noop}
       onStartLoading={noop}
     />,
@@ -340,5 +346,156 @@ describe("operations — final verification", () => {
     );
     expect(html).not.toContain("Deferred Orders");
     expect(html).toContain("Split Orders");
+  });
+});
+
+// ------------------------------------------------------- units and limits
+
+describe("the customer asks in centimetres", () => {
+  const html = renderToStaticMarkup(
+    <CustomerAccount
+      account={ACCOUNT}
+      orders={ORDERS}
+      truck={TRUCK}
+      submitted={false}
+      onOrdersChange={noop}
+      onSubmit={noop}
+    />,
+  );
+
+  it("labels every dimension in cm, never mm", () => {
+    expect(html).toContain("Length");
+    expect(html).toContain("Width");
+    expect(html).toContain("Height");
+    expect(html).toContain("<em>cm</em>");
+    expect(html).not.toContain("<em>mm</em>");
+  });
+
+  it("shows a stored millimetre value as centimetres", () => {
+    // 1500 x 1150 x 1900 mm, weight still missing so the card opens itself
+    const measured = updateOrder(complete, "ORD-1005", {
+      groups: [
+        { type: "C", count: 2, lengthMm: 1500, widthMm: 1150, heightMm: 1900, weightKg: null },
+      ],
+    });
+    const open = renderToStaticMarkup(
+      <CustomerAccount
+        account={ACCOUNT}
+        orders={measured}
+        truck={TRUCK}
+        submitted={false}
+        onOrdersChange={noop}
+        onSubmit={noop}
+      />,
+    );
+    expect(open).toContain('value="150"');
+    expect(open).toContain('value="115"');
+    expect(open).toContain('value="190"');
+    expect(open).not.toContain('value="1500"');
+    expect(open).not.toContain('value="1900"');
+  });
+
+  it("caps each field at the booked trailer's own inside", () => {
+    expect(html).toContain(`max="${TRUCK.innerLengthMm / 10}"`);
+    expect(html).toContain(`max="${TRUCK.innerWidthMm / 10}"`);
+    expect(html).toContain(`max="${TRUCK.innerHeightMm / 10}"`);
+  });
+});
+
+describe("a pallet bigger than the trailer", () => {
+  const oversized = updateOrder(complete, "ORD-1005", {
+    groups: [
+      {
+        type: "C",
+        count: 1,
+        lengthMm: 1500,
+        widthMm: 1150,
+        heightMm: TRUCK.innerHeightMm + 500,
+        weightKg: 900,
+      },
+    ],
+  });
+
+  const html = renderToStaticMarkup(
+    <CustomerAccount
+      account={ACCOUNT}
+      orders={oversized}
+      truck={TRUCK}
+      submitted={false}
+      onOrdersChange={noop}
+      onSubmit={noop}
+    />,
+  );
+
+  it("says which dimension is over, in centimetres", () => {
+    expect(html).toContain("exceeds truck height");
+    expect(html).toContain(`${TRUCK.innerHeightMm / 10} cm`);
+  });
+
+  it("marks the offending field", () => {
+    expect(html).toContain("field--over");
+  });
+
+  it("refuses to let the shipment be submitted", () => {
+    expect(html).toContain("disabled");
+  });
+});
+
+describe("a shipment spread over two trailers", () => {
+  const crowded = updateOrder(complete, "ORD-1005", {
+    groups: [
+      { type: "C", count: 4, lengthMm: 1500, widthMm: 1150, heightMm: 1900, weightKg: 1180 },
+    ],
+  });
+  const twoTruckFleet = planFleet(crowded, TRUCK);
+  const first = twoTruckFleet.loads[0];
+
+  const html = renderToStaticMarkup(
+    <LoadPlan
+      plan={first.plan}
+      truck={first.truck}
+      placed={arrangeLoad(first.plan, first.truck)}
+      planId={planIdFor(first.truck.id)}
+      fleet={twoTruckFleet}
+      activeTruck={0}
+      onSelectTruck={noop}
+      onBack={noop}
+      onStartLoading={noop}
+    />,
+  );
+
+  it("offers a switch between the two trailers", () => {
+    expect(html).toContain("Truck T-04");
+    expect(html).toContain("Truck T-05");
+    expect(html).toContain('aria-label="Truck"');
+  });
+
+  it("shows only the pallets on the trailer being looked at", () => {
+    const second = twoTruckFleet.loads[1];
+    for (const item of arrangeLoad(second.plan, second.truck)) {
+      expect(html).not.toContain(`>${item.pallet.id}<`);
+    }
+  });
+
+  it("says where the order truck one turned down actually went", () => {
+    expect(html).toContain("ORD-1005");
+    expect(html).toContain("Moved whole to the second trailer");
+  });
+
+  it("shows no truck switch when one trailer carried everything", () => {
+    const single = renderToStaticMarkup(
+      <LoadPlan
+        plan={plan}
+        truck={TRUCK}
+        placed={placed}
+        planId={planId}
+        fleet={fleet}
+        activeTruck={0}
+        onSelectTruck={noop}
+        onBack={noop}
+        onStartLoading={noop}
+      />,
+    );
+    expect(single).not.toContain('aria-label="Truck"');
   });
 });

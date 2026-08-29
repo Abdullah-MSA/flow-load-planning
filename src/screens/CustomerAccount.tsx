@@ -8,7 +8,9 @@ import {
   type PalletGroupDraft,
   updateOrder,
 } from "../data/orderEdits";
+import { footprintBreaches, truckLimits } from "../data/limits";
 import { canSubmit } from "../data/submission";
+import { cmToMmOrNull, mmToCmOrNull } from "../data/units";
 import type { CompletionStatus, CustomerOrder, PalletType, Truck } from "../data/types";
 import {
   PALLET_SPECS,
@@ -38,23 +40,24 @@ const STATUS_TAG: Record<CompletionStatus, string> = {
 
 const TYPES: PalletType[] = ["A", "E", "C"];
 
-/** Anything the trailer itself rules out, on top of what is simply missing. */
+/**
+ * Anything the booked trailer itself rules out, on top of what is simply
+ * missing.
+ *
+ * The ceiling is the truck's own inside, not a number written down here, so
+ * booking a different trailer moves the limits with it.
+ */
 function trailerWarnings(order: CustomerOrder, truck: Truck): string[] {
-  const warnings: string[] = [];
+  const limits = truckLimits(truck);
+  const seen = new Set<string>();
 
-  const tall = order.pallets.find(
-    (pallet) => pallet.heightMm !== null && pallet.heightMm > truck.innerHeightMm,
-  );
-  if (tall) warnings.push(`Height over ${truck.innerHeightMm} mm clearance`);
+  for (const pallet of order.pallets) {
+    for (const item of footprintBreaches(pallet.footprintMm, pallet.heightMm, limits)) {
+      seen.add(item.message);
+    }
+  }
 
-  const wide = order.pallets.find(
-    (pallet) =>
-      pallet.footprintMm !== null &&
-      Math.min(pallet.footprintMm.lengthMm, pallet.footprintMm.widthMm) > truck.innerWidthMm,
-  );
-  if (wide) warnings.push(`Footprint over ${truck.innerWidthMm} mm width`);
-
-  return warnings;
+  return [...seen];
 }
 
 interface FieldProps {
@@ -63,12 +66,28 @@ interface FieldProps {
   suffix?: string;
   readOnly?: boolean;
   min?: number;
+  max?: number;
+  step?: number;
+  /** Marks the field when what it holds is over the trailer's limit */
+  over?: boolean;
   onChange?: (value: number | null) => void;
 }
 
-function NumberField({ label, value, suffix, readOnly, min = 1, onChange }: FieldProps) {
+function NumberField({
+  label,
+  value,
+  suffix,
+  readOnly,
+  min = 1,
+  max,
+  step,
+  over,
+  onChange,
+}: FieldProps) {
   return (
-    <label className={`field${readOnly ? " field--locked" : ""}`}>
+    <label
+      className={`field${readOnly ? " field--locked" : ""}${over ? " field--over" : ""}`}
+    >
       <span className="field__label">
         {label}
         {suffix && <em>{suffix}</em>}
@@ -76,12 +95,15 @@ function NumberField({ label, value, suffix, readOnly, min = 1, onChange }: Fiel
       <input
         className="input"
         type="number"
-        inputMode="numeric"
+        inputMode="decimal"
         min={min}
+        max={max}
+        step={step}
         value={value ?? ""}
         readOnly={readOnly}
         tabIndex={readOnly ? -1 : undefined}
         placeholder={readOnly ? "" : "—"}
+        aria-invalid={over || undefined}
         onChange={
           onChange
             ? (event) => {
@@ -92,6 +114,44 @@ function NumberField({ label, value, suffix, readOnly, min = 1, onChange }: Fiel
         }
       />
     </label>
+  );
+}
+
+/**
+ * A dimension field, in centimetres.
+ *
+ * The draft underneath is millimetres like everything else; this converts on
+ * the way in and on the way out so the customer never meets the internal unit
+ * and the engine never meets theirs.
+ */
+interface DimensionFieldProps {
+  label: string;
+  /** The stored value, in millimetres */
+  valueMm: number | null;
+  /** The trailer's ceiling for this dimension, in millimetres */
+  limitMm: number;
+  readOnly?: boolean;
+  onChange?: (mm: number | null) => void;
+}
+
+function DimensionField({
+  label,
+  valueMm,
+  limitMm,
+  readOnly,
+  onChange,
+}: DimensionFieldProps) {
+  return (
+    <NumberField
+      label={label}
+      suffix="cm"
+      value={mmToCmOrNull(valueMm)}
+      max={mmToCmOrNull(limitMm) ?? undefined}
+      step={0.1}
+      readOnly={readOnly}
+      over={valueMm !== null && valueMm > limitMm}
+      onChange={onChange ? (cm) => onChange(cmToMmOrNull(cm)) : undefined}
+    />
   );
 }
 
@@ -117,13 +177,23 @@ export default function CustomerAccount({
   const warnings = orders.map((order) => trailerWarnings(order, truck));
   const blocked = !canSubmit(orders) || warnings.some((list) => list.length > 0);
 
+  const limits = truckLimits(truck);
   const ready = completion.filter((item) => item.status !== "Incomplete").length;
   const outstanding = orders.length - ready;
   const totalPallets = orders.reduce((sum, order) => sum + order.palletCount, 0);
 
-  // incomplete orders open themselves — that is the work this screen exists for
+  // Orders with something to fix open themselves — that is the work this screen
+  // exists for. A pallet too big for the booked trailer counts: naming the
+  // breach without opening the field that causes it leaves the customer
+  // clicking around looking for it.
   const [open, setOpen] = useState<string[]>(() =>
-    orders.filter((order) => orderCompletion(order).status === "Incomplete").map((o) => o.id),
+    orders
+      .filter(
+        (order) =>
+          orderCompletion(order).status === "Incomplete" ||
+          trailerWarnings(order, truck).length > 0,
+      )
+      .map((order) => order.id),
   );
 
   /**
@@ -343,33 +413,33 @@ export default function CustomerAccount({
                             setGroup(order, groupIndex, { count: value ?? 0 })
                           }
                         />
-                        <NumberField
+                        <DimensionField
                           label="Length"
-                          suffix="mm"
-                          value={group.lengthMm}
+                          valueMm={group.lengthMm}
+                          limitMm={limits.maxLengthMm}
                           readOnly={standard}
                           onChange={
                             standard
                               ? undefined
-                              : (value) => setGroup(order, groupIndex, { lengthMm: value })
+                              : (mm) => setGroup(order, groupIndex, { lengthMm: mm })
                           }
                         />
-                        <NumberField
+                        <DimensionField
                           label="Width"
-                          suffix="mm"
-                          value={group.widthMm}
+                          valueMm={group.widthMm}
+                          limitMm={limits.maxWidthMm}
                           readOnly={standard}
                           onChange={
                             standard
                               ? undefined
-                              : (value) => setGroup(order, groupIndex, { widthMm: value })
+                              : (mm) => setGroup(order, groupIndex, { widthMm: mm })
                           }
                         />
-                        <NumberField
+                        <DimensionField
                           label="Height"
-                          suffix="mm"
-                          value={group.heightMm}
-                          onChange={(value) => setGroup(order, groupIndex, { heightMm: value })}
+                          valueMm={group.heightMm}
+                          limitMm={limits.maxHeightMm}
+                          onChange={(mm) => setGroup(order, groupIndex, { heightMm: mm })}
                         />
                         <NumberField
                           label="Weight"

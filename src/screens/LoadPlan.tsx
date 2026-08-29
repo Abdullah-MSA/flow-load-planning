@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { deferralReason, packPlan, planReadiness } from "../engine/arrangement";
+import { packPlan, planReadiness } from "../engine/arrangement";
+import type { FleetPlan } from "../engine/fleet";
 import type { PlanCandidate } from "../engine/optimizer";
 import type { PlacedPallet, Truck } from "../data/types";
 import DockScene, { type CameraPreset } from "../twin/DockScene";
@@ -12,6 +13,10 @@ interface Props {
   truck: Truck;
   placed: PlacedPallet[];
   planId: string;
+  /** Every trailer this shipment was spread over */
+  fleet: FleetPlan;
+  activeTruck: number;
+  onSelectTruck: (index: number) => void;
   onBack: () => void;
   onStartLoading: () => void;
 }
@@ -37,6 +42,9 @@ export default function LoadPlan({
   truck,
   placed,
   planId,
+  fleet,
+  activeTruck,
+  onSelectTruck,
   onBack,
   onStartLoading,
 }: Props) {
@@ -62,6 +70,30 @@ export default function LoadPlan({
   const selected = useMemo(
     () => placed.find((item) => item.pallet.id === selectedPalletId) ?? null,
     [placed, selectedPalletId],
+  );
+
+  /**
+   * Orders missing from this trailer because a different one is carrying them.
+   *
+   * `plan.deferred` is everything this truck did not take, which since the
+   * shipment can span two trailers now includes orders that are perfectly well
+   * loaded — on the other one.
+   */
+  const carriedElsewhere = useMemo(
+    () =>
+      plan.deferred
+        .map((order) => {
+          const carrier = fleet.loads.find(
+            (load) =>
+              load.truck.id !== truck.id &&
+              load.plan.selected.some((selected) => selected.id === order.id),
+          );
+          return carrier ? { order, truckId: carrier.truck.id } : null;
+        })
+        .filter((item): item is { order: (typeof plan.deferred)[number]; truckId: string } =>
+          item !== null,
+        ),
+    [plan.deferred, fleet.loads, truck.id],
   );
 
   const rows = useMemo(() => {
@@ -120,6 +152,23 @@ export default function LoadPlan({
           <p className="page__subtitle">
             {planId} · Truck {truck.id} · {truck.destination}
           </p>
+
+          {/* Only when the shipment needed a second trailer. One truck needs no
+              switch, and an empty switch is furniture. */}
+          {fleet.loads.length > 1 && (
+            <div className="viewswitch mt-8" role="group" aria-label="Truck">
+              {fleet.loads.map((load, index) => (
+                <button
+                  key={load.truck.id}
+                  className={`viewswitch__btn${index === activeTruck ? " is-active" : ""}`}
+                  onClick={() => onSelectTruck(index)}
+                >
+                  Truck {load.truck.id}
+                  <em className="viewswitch__count">{load.plan.loadedPallets}</em>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="page__actions">
           <span className={`tag ${readiness.validated ? "tag--success" : "tag--warning"}`}>
@@ -467,25 +516,46 @@ export default function LoadPlan({
             </ul>
           </div>
 
-          {plan.deferred.map((order) => {
-            const { reason, suggestion } = deferralReason(order, plan, truck);
-            return (
-              <div className="deferred" key={order.id}>
-                <header className="deferred__head">
-                  <span className="row gap-10">
-                    <span className="row-marker" style={{ background: order.color }} />
-                    <span className="deferred__id">{order.id}</span>
-                  </span>
-                  <span className="tag tag--warning">Deferred</span>
-                </header>
-                <div className="deferred__pallets">
-                  <strong>{order.palletCount}</strong> pallets — kept together
-                </div>
-                <p className="deferred__reason">{reason}</p>
-                <p className="deferred__suggestion">{suggestion}</p>
+          {/* Orders this trailer turned down that another one took. Not a
+              problem to solve — just where the rest of the shipment went. */}
+          {carriedElsewhere.map(({ order, truckId }) => (
+            <div className="deferred" key={order.id}>
+              <header className="deferred__head">
+                <span className="row gap-10">
+                  <span className="row-marker" style={{ background: order.color }} />
+                  <span className="deferred__id">{order.id}</span>
+                </span>
+                <span className="tag tag--navy">Truck {truckId}</span>
+              </header>
+              <div className="deferred__pallets">
+                <strong>{order.palletCount}</strong> pallets — kept together
               </div>
-            );
-          })}
+              <p className="deferred__reason">
+                Moved whole to the second trailer rather than split across two.
+              </p>
+            </div>
+          ))}
+
+          {/* Orders on no trailer at all, each with the reason of its own that
+              kept it off — never simply that a truck filled up. */}
+          {fleet.unassigned.map(({ order, reason }) => (
+            <div className="deferred" key={order.id}>
+              <header className="deferred__head">
+                <span className="row gap-10">
+                  <span className="row-marker" style={{ background: order.color }} />
+                  <span className="deferred__id">{order.id}</span>
+                </span>
+                <span className="tag tag--warning">Not loaded</span>
+              </header>
+              <div className="deferred__pallets">
+                <strong>{order.palletCount}</strong> pallets — kept together
+              </div>
+              <p className="deferred__reason">{reason}</p>
+              <p className="deferred__suggestion">
+                Resolve this before the shipment can travel complete.
+              </p>
+            </div>
+          ))}
         </aside>
       </div>
     </main>
