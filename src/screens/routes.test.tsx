@@ -499,3 +499,28 @@ describe("a shipment spread over two trailers", () => {
     expect(single).not.toContain('aria-label="Truck"');
   });
 });
+
+describe("the customer's own mark", () => {
+  const html = renderToStaticMarkup(
+    <CustomerAccount
+      account={ACCOUNT}
+      orders={ORDERS}
+      truck={TRUCK}
+      submitted={false}
+      onOrdersChange={noop}
+      onSubmit={noop}
+    />,
+  );
+
+  it("stands in for the company by name, not by initials", () => {
+    expect(html).toContain('aria-label="Al Saif Steel Transport"');
+    expect(html).not.toContain(">AS<");
+  });
+
+  it("borrows nothing from Flow's own palette", () => {
+    const mark = html.split('role="img"')[1].split("</svg>")[0];
+    for (const flowColour of ["#F43F46", "#f43f46", "coral"]) {
+      expect(mark).not.toContain(flowColour);
+    }
+  });
+});

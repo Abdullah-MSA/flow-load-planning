@@ -1,4 +1,5 @@
-import { accountInitials, type ACCOUNT } from "../data/dataset";
+import CompanyMark from "../components/CompanyMark";
+import type { ACCOUNT } from "../data/dataset";
 import type { Submission } from "../data/submission";
 import "./ShipmentSubmitted.css";
 
@@ -26,9 +27,7 @@ export default function ShipmentSubmitted({ account, submission, onEdit }: Props
           <h1 className="submitted__title">Shipment submitted to Flow</h1>
 
           <div className="submitted__account">
-            <span className="account__avatar" aria-hidden="true">
-              {accountInitials(account.company)}
-            </span>
+            <CompanyMark className="account__avatar" title={account.company} />
             <div>
               <div className="account__company">{account.company}</div>
               <div className="account__name">{account.contact}</div>

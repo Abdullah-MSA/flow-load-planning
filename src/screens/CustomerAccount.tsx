@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { accountInitials, type ACCOUNT } from "../data/dataset";
+import CompanyMark from "../components/CompanyMark";
+import type { ACCOUNT } from "../data/dataset";
 import {
   draftFromOrder,
   emptyGroup,
@@ -265,9 +266,7 @@ export default function CustomerAccount({
       <section className="account card">
         <div className="card__body account__body">
           <div className="account__identity">
-            <span className="account__avatar" aria-hidden="true">
-              {accountInitials(account.company)}
-            </span>
+            <CompanyMark className="account__avatar" title={account.company} />
             <div>
               <div className="account__company">{account.company}</div>
               <div className="account__name">{account.contact}</div>

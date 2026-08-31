@@ -17,18 +17,11 @@
   min-width: 0;
 }
 
+/* The company mark draws its own tile and corners, so this only has to keep
+   it from being squeezed by the text beside it. */
 .account__avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: var(--radius-sm);
-  display: grid;
-  place-items: center;
+  display: block;
   flex-shrink: 0;
-  background: var(--navy);
-  color: var(--white);
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
 }
 
 .account__company {

@@ -82,7 +82,7 @@ table {
 .topbar {
   background: var(--white);
   border-bottom: 1px solid var(--line);
-  height: 64px;
+  height: 72px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -99,9 +99,10 @@ table {
   min-width: 0;
 }
 
-/* Sized up from 34px so the mark reads at a glance without crowding the bar. */
+/* Sized up from 34px so the mark reads at a glance. The bar grew with it, so
+   the clearance above and below the logo is unchanged. */
 .topbar__logo {
-  height: 40px;
+  height: 48px;
   width: auto;
   display: block;
   image-rendering: -webkit-optimize-contrast;
@@ -148,7 +149,7 @@ table {
   gap: 4px;
   height: 56px;
   position: sticky;
-  top: 64px;
+  top: 72px;
   z-index: 29;
 }
 

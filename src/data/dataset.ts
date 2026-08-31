@@ -40,15 +40,6 @@ export const ACCOUNT = {
   id: "ACC-4471",
 };
 
-/** Initials for the account avatar — "AS" for Al Saif Steel Transport. */
-export const accountInitials = (company: string): string =>
-  company
-    .split(/\s+/)
-    .filter((word) => /^[A-Za-z]/.test(word))
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join("");
-
 const STANDARD: HandlingProfile = {
   fragile: false,
   stackable: true,
