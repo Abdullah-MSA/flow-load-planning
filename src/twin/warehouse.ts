@@ -30,17 +30,21 @@ import {
   COLORS,
   bollard,
   baySign,
-  column,
+  dockLight,
   firePoint,
   guardRail,
+  guardedColumn,
   hatchedBand,
-  highBayLight,
   palletStack,
   palletTruck,
   rackBay,
+  sprinklerRun,
+  stripLight,
+  stripedGuard,
   stripe,
   surface,
   walkway,
+  worker,
 } from "./props";
 import { DOCK_HEIGHT, WAREHOUSE } from "./scene";
 
@@ -58,6 +62,20 @@ export function buildWarehouse(doorHalfWidthZ: number): WarehouseParts {
   const { depthM, widthM, eavesM } = WAREHOUSE;
   const halfW = widthM / 2;
   const y = DOCK_HEIGHT;
+
+  // ------------------------------------------------------------- the ground
+  // Laid well past everything else. Without it the camera looks over the edge
+  // of the yard or the slab and straight out at the sky.
+  // Sized to end inside the scene's fog, so its far edge dissolves into the
+  // sky instead of drawing a hard grey horizon across the top of the frame.
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x9aa1aa, roughness: 0.98 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(-10, -0.05, 0);
+  ground.receiveShadow = true;
+  group.add(ground);
 
   // --------------------------------------------------------------- the yard
   const yard = new THREE.Mesh(
@@ -125,12 +143,18 @@ export function buildWarehouse(doorHalfWidthZ: number): WarehouseParts {
     }
   }
 
-  // the slab edge, seen from the yard
-  const edge = surface(new THREE.BoxGeometry(0.4, DOCK_HEIGHT, widthM), COLORS.concrete, {
-    cast: false,
-  });
-  edge.position.set(0.2, DOCK_HEIGHT / 2, 0);
-  group.add(edge);
+  // The plinth the building stands on.
+  //
+  // Drawn as the full depth of the floor rather than a facing strip along the
+  // dock edge: a raised slab with nothing under it is a table, and from any
+  // camera above eye level you see straight through the gap to the sky.
+  const plinth = surface(
+    new THREE.BoxGeometry(depthM, DOCK_HEIGHT, widthM),
+    COLORS.concrete,
+    { cast: false },
+  );
+  plinth.position.set(depthM / 2, DOCK_HEIGHT / 2, 0);
+  group.add(plinth);
 
   // ------------------------------------------------------------- dock face
   const wallDepth = 0.3;
@@ -201,6 +225,19 @@ export function buildWarehouse(doorHalfWidthZ: number): WarehouseParts {
     group.add(bumper);
   }
 
+  // Striped guard posts either side of the opening, and the traffic light that
+  // tells a driver whether the bay is being worked. Both are inside, where a
+  // loader stands.
+  for (const side of [-1, 1]) {
+    const guard = stripedGuard(2.6);
+    guard.position.set(0.75, y, side * (doorHalfWidthZ + 0.32));
+    group.add(guard);
+  }
+
+  const light = dockLight(true);
+  light.position.set(0.42, y + 2.2, doorHalfWidthZ + 0.75);
+  group.add(light);
+
   // leveller plate bridging the gap to the trailer, and its hinge kerb
   const leveller = surface(
     new THREE.BoxGeometry(0.85, 0.05, doorHalfWidthZ * 2 - 0.1),
@@ -234,11 +271,28 @@ export function buildWarehouse(doorHalfWidthZ: number): WarehouseParts {
   const neighbourZ = -(doorHalfWidthZ + 5.2);
   const closedDoor = surface(
     new THREE.BoxGeometry(0.1, doorHeight, 3.0),
-    0xc7ced6,
-    { metal: true, cast: false },
+    0xeceff2,
+    { cast: false },
   );
   closedDoor.position.set(0.05, DOCK_HEIGHT + doorHeight / 2, neighbourZ);
   group.add(closedDoor);
+
+  // the horizontal ribs of a sectional door
+  for (let i = 0; i < 7; i += 1) {
+    const rib = surface(new THREE.BoxGeometry(0.12, 0.03, 2.9), 0xd3d8de, { cast: false });
+    rib.position.set(0.02, DOCK_HEIGHT + 0.3 + i * 0.44, neighbourZ);
+    group.add(rib);
+  }
+
+  for (const side of [-1, 1]) {
+    const guard = stripedGuard(2.6);
+    guard.position.set(0.75, y, neighbourZ + side * 1.75);
+    group.add(guard);
+  }
+
+  const neighbourLight = dockLight(false);
+  neighbourLight.position.set(0.42, y + 2.2, neighbourZ + 2.1);
+  group.add(neighbourLight);
 
   for (const side of [-1, 1]) {
     const bumper = surface(new THREE.BoxGeometry(0.22, 0.5, 0.36), COLORS.rubber);
@@ -250,27 +304,33 @@ export function buildWarehouse(doorHalfWidthZ: number): WarehouseParts {
   const columnSpacing = 6.5;
   for (let x = columnSpacing; x <= depthM; x += columnSpacing) {
     for (const side of [-1, 1]) {
-      const post = column(eavesM);
+      const post = guardedColumn(eavesM);
       post.position.set(x, y, side * (halfW - 0.4));
       group.add(post);
     }
 
     const beam = surface(
-      new THREE.BoxGeometry(0.2, 0.4, widthM - 0.8),
-      COLORS.steel,
+      new THREE.BoxGeometry(0.24, 0.44, widthM - 0.8),
+      0xbfc5cd,
       { metal: true },
     );
     beam.position.set(x, eavesM, 0);
     group.add(beam);
   }
 
-  // --------------------------------------------------- overhead lighting
-  for (let x = 4.5; x <= depthM - 2; x += 5.5) {
-    for (const lz of [-6.5, 0, 6.5]) {
-      const light = highBayLight();
-      light.position.set(x, eavesM - 0.75, lz);
+  // ------------------------------------------------- roof services
+  // Continuous batten runs and a red sprinkler main: between them they are
+  // most of what makes a real DC ceiling read the way it does.
+  for (const lz of [-8.5, -2.8, 2.8, 8.5]) {
+    for (let x = 3; x <= depthM - 2; x += 3.1) {
+      const light = stripLight(2.6);
+      light.position.set(x, eavesM - 0.85, lz);
       group.add(light);
     }
+
+    const main = sprinklerRun(depthM - 2, 10);
+    main.position.set(depthM / 2, eavesM - 0.12, lz + 1.15);
+    group.add(main);
   }
 
   // aisle signs hung over the racking runs
@@ -343,6 +403,20 @@ export function buildWarehouse(doorHalfWidthZ: number): WarehouseParts {
   const fire = firePoint();
   fire.position.set(0.35, y, -(doorHalfWidthZ + 2.6));
   group.add(fire);
+
+  // The floor has people on it. A dock with nobody at it is a rendering of a
+  // building; two loaders and a checker are what make it a shift.
+  const positions: Array<[number, number, number]> = [
+    [3.1, 4.4, -0.6],
+    [5.4, -4.9, 2.4],
+    [11.2, 8.2, -1.9],
+  ];
+  for (const [wx, wz, yaw] of positions) {
+    const person = worker();
+    person.position.set(wx, y, wz);
+    person.rotation.y = yaw;
+    group.add(person);
+  }
 
   return { group, laneZ };
 }

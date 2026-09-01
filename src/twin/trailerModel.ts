@@ -27,12 +27,17 @@ export interface TrailerParts {
   body: THREE.Group;
 }
 
-const STEEL = 0x174a7e;
+const STEEL = 0x0f2a52;
 const DECK = 0xd8dde5;
-const CHASSIS = 0x5b6472;
+const CHASSIS = 0x4a525e;
 const RUBBER = 0x2b2f36;
 const PAINT = 0xf3f4f6;
-const CURTAIN = 0xeceff3;
+/** Flow's trailers are navy with red branding, not plain white curtains. */
+const CURTAIN = 0x16376a;
+/** the yellow side guards under a Flow trailer */
+const SIDE_GUARD = 0xe0b520;
+/** the tractor unit's cab */
+const CAB = 0xd8232f;
 
 function mesh(
   geometry: THREE.BufferGeometry,
@@ -197,11 +202,14 @@ export function buildTrailer(lengthM: number, widthM: number, heightM: number): 
     group.add(foot);
   }
 
-  // side under-run guards
+  // Side under-run guards. Yellow, because that is how the fleet runs and it
+  // is the one flash of colour under the body line.
   for (const side of [-1, 1]) {
-    const guard = mesh(new THREE.BoxGeometry(lengthM * 0.5, 0.08, 0.05), CHASSIS);
-    guard.position.set(mid + 0.6, -0.72, side * (halfW - 0.02));
-    group.add(guard);
+    for (const level of [-0.62, -0.82]) {
+      const guard = mesh(new THREE.BoxGeometry(lengthM * 0.52, 0.07, 0.05), SIDE_GUARD);
+      guard.position.set(mid + 0.6, level, side * (halfW - 0.02));
+      group.add(guard);
+    }
   }
 
   // mud flaps
@@ -238,7 +246,7 @@ export function buildTractor(widthM: number): THREE.Group {
   group.add(coupling);
 
   // sleeper cab
-  const cab = mesh(new THREE.BoxGeometry(2.5, 2.25, widthM * 0.98), PAINT);
+  const cab = mesh(new THREE.BoxGeometry(2.5, 2.25, widthM * 0.98), CAB);
   cab.position.set(-2.5, -0.5 + 2.25 / 2 - 0.12, 0);
   group.add(cab);
 
@@ -249,7 +257,7 @@ export function buildTractor(widthM: number): THREE.Group {
   screen.position.set(-3.72, 1.42, 0);
   group.add(screen);
 
-  const grille = mesh(new THREE.BoxGeometry(0.1, 0.6, widthM * 0.86), 0x39404a);
+  const grille = mesh(new THREE.BoxGeometry(0.1, 0.6, widthM * 0.86), 0x2b2f36);
   grille.position.set(-3.76, 0.4, 0);
   group.add(grille);
 

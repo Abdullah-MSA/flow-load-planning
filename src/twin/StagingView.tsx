@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import type { CustomerOrder, MeasuredPallet } from "../data/types";
 import { isMeasured } from "../data/types";
+import { aisleSign, skyTexture, wordmarkPanel } from "./branding";
 import { makeLabel } from "./dimensions";
 import { createPalletFactory, type PalletDims } from "./palletModel";
 import { buildStagingHall } from "./stagingHall";
@@ -90,8 +91,8 @@ export default function StagingView({
     if (!mount) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#eef1f5");
-    scene.fog = new THREE.Fog(0xeef1f5, 40, 96);
+    scene.background = skyTexture();
+    scene.fog = new THREE.Fog(0xe4ebf3, 44, 104);
 
     const camera = new THREE.PerspectiveCamera(
       38,
@@ -101,8 +102,12 @@ export default function StagingView({
     );
     // stand out in the open floor looking back at the lanes, with the wall
     // behind them — from the other side you are looking at the back of a wall
-    camera.position.set(18.5, 9.5, 15);
-    camera.lookAt(7, 0.7, 0);
+    // Stood inside the hall near the dock wall, looking down the lanes — the
+    // angle every photograph of a warehouse floor is taken from. Above the
+    // load but well under the 10.5 m roof, so the racking flanks the shot and
+    // the structure reads overhead instead of across it.
+    camera.position.set(-1.6, 5.4, 10);
+    camera.lookAt(11, 1.1, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -115,12 +120,13 @@ export default function StagingView({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 4;
-    controls.maxDistance = 40;
+    controls.maxDistance = 46;
     controls.maxPolarAngle = Math.PI / 2.05;
-    controls.target.set(7, 0.7, 0);
+    controls.target.set(11, 1.1, 0);
 
     // --------------------------------------------------------------- light
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c2ce, 0.8));
+    // sky above, warm bounce off the slab below
+    scene.add(new THREE.HemisphereLight(0xdcebff, 0xb0a89c, 0.74));
 
     const key = new THREE.DirectionalLight(0xffffff, 1.25);
     key.position.set(-8, 18, 16);
@@ -150,6 +156,19 @@ export default function StagingView({
     // The same kit the dock scene is furnished from, so this reads as the far
     // end of that building rather than a different warehouse.
     scene.add(buildStagingHall(LANES));
+
+    // Flow's name on the dock wall, and a letter over each staging lane so the
+    // marshalling area reads as somewhere with a plan rather than open floor.
+    const name = wordmarkPanel("FLOW", 4.2, 1.1, { color: "#F43F46", letterSpacing: 0.12 });
+    name.rotation.y = Math.PI / 2;
+    name.position.set(-2.03, 6.2, 0);
+    scene.add(name);
+
+    LANES.forEach((lane, index) => {
+      const sign = aisleSign(String.fromCharCode(65 + index));
+      sign.position.set(-0.6, 4.2, lane);
+      scene.add(sign);
+    });
 
     // -------------------------------------------------------------- pallets
     const factory = createPalletFactory();

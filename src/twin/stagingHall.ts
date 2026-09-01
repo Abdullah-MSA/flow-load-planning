@@ -20,22 +20,34 @@ import * as THREE from "three";
 
 import {
   COLORS,
-  bollard,
   baySign,
-  column,
+  dockLight,
   firePoint,
   guardRail,
-  highBayLight,
+  guardedColumn,
   palletStack,
   palletTruck,
   rackBay,
+  sprinklerRun,
   storedPallet,
+  stripLight,
+  stripedGuard,
   stripe,
   surface,
   walkway,
+  worker,
 } from "./props";
 
-const EAVES = 6.6;
+/**
+ * Clear height.
+ *
+ * A distribution centre runs 10-12 m to the underside of the roof, and that is
+ * not a detail — at 6.6 m the camera ends up above the roofline and every shot
+ * is taken through the beams. Standing the building up at its real height puts
+ * the viewer underneath it, looking down an aisle, which is how the reference
+ * photographs of the floor are all taken.
+ */
+const EAVES = 10.5;
 const FLOOR_DEPTH = 46;
 const FLOOR_WIDTH = 30;
 
@@ -84,10 +96,15 @@ export function buildStagingHall(laneZ: readonly number[]): THREE.Group {
     group.add(shutter);
 
     for (const side of [-1, 1]) {
-      const post = bollard(0.95);
-      post.position.set(-1.3, 0, z + side * 1.85);
-      group.add(post);
+      const guard = stripedGuard(2.4);
+      guard.position.set(-1.35, 0, z + side * 1.9);
+      group.add(guard);
     }
+
+    const light = dockLight(z > 0);
+    light.position.set(-1.75, 2.2, z + 2.3);
+    light.rotation.y = Math.PI;
+    group.add(light);
   }
 
   const fire = firePoint();
@@ -95,30 +112,56 @@ export function buildStagingHall(laneZ: readonly number[]): THREE.Group {
   fire.position.set(-1.95, 0, 0);
   group.add(fire);
 
+  // Side and end walls. Without them the camera looks out of the building at
+  // open sky, and a marshalling floor under open sky is a yard, not a hall.
+  for (const side of [-1, 1]) {
+    const flank = surface(
+      new THREE.BoxGeometry(FLOOR_DEPTH - 4, EAVES, 0.3),
+      COLORS.wall,
+      { cast: false },
+    );
+    flank.position.set(9, EAVES / 2, side * halfW);
+    group.add(flank);
+  }
+
+  const endWall = surface(
+    new THREE.BoxGeometry(0.3, EAVES, FLOOR_WIDTH),
+    COLORS.wall,
+    { cast: false },
+  );
+  endWall.position.set(29, EAVES / 2, 0);
+  group.add(endWall);
+
   // ------------------------------------------------------------ steel frame
   for (let x = 3; x <= 30; x += 6.5) {
     for (const side of [-1, 1]) {
-      const post = column(EAVES);
+      const post = guardedColumn(EAVES);
       post.position.set(x, 0, side * (halfW - 1.6));
       group.add(post);
     }
 
     const beam = surface(
-      new THREE.BoxGeometry(0.2, 0.36, FLOOR_WIDTH - 3.2),
-      COLORS.steel,
+      new THREE.BoxGeometry(0.24, 0.4, FLOOR_WIDTH - 3.2),
+      0xbfc5cd,
       { metal: true },
     );
     beam.position.set(x, EAVES, 0);
     group.add(beam);
   }
 
-  // --------------------------------------------------------------- lighting
-  for (let x = 0; x <= 26; x += 5.5) {
-    for (const z of [-7.5, 0, 7.5]) {
-      const light = highBayLight();
-      light.position.set(x, EAVES - 0.7, z);
+  // ---------------------------------------------------------- roof services
+  // Batten runs and a red sprinkler main, matching the dock scene — this is
+  // meant to read as further inside the same building.
+  for (const z of [-9, -3, 3, 9]) {
+    for (let x = -1; x <= 28; x += 3.1) {
+      const light = stripLight(2.6);
+      light.position.set(x, EAVES - 0.55, z);
       group.add(light);
     }
+
+    const main = sprinklerRun(30, 10);
+    main.position.set(13, EAVES - 0.14, z + 1.2);
+    group.add(main);
   }
 
   // ---------------------------------------------------------------- racking
@@ -126,7 +169,7 @@ export function buildStagingHall(laneZ: readonly number[]): THREE.Group {
     const rackZ = side * (halfW - 4.5);
     for (let bay = 0; bay < 6; bay += 1) {
       const x = 1 + bay * 4.2;
-      const rack = rackBay({ seed: bay + (side + 2) * 5, fill: 0.68 });
+      const rack = rackBay({ seed: bay + (side + 2) * 5, fill: 0.68, levels: 4 });
       rack.position.set(x, 0, rackZ);
       group.add(rack);
     }
@@ -137,7 +180,7 @@ export function buildStagingHall(laneZ: readonly number[]): THREE.Group {
     group.add(rail);
 
     const sign = baySign();
-    sign.position.set(4, 4.9, rackZ);
+    sign.position.set(4, 6.6, rackZ);
     group.add(sign);
   }
 
@@ -196,6 +239,18 @@ export function buildStagingHall(laneZ: readonly number[]): THREE.Group {
   truck.rotation.y = Math.PI / 2.6;
   truck.position.set(1.2, 0, halfW - 4.2);
   group.add(truck);
+
+  // people, marshalling the shipment
+  for (const [wx, wz, yaw] of [
+    [2.2, -6.6, 1.2],
+    [6.8, 7.4, -1.6],
+    [14.5, -9.2, 2.7],
+  ] as Array<[number, number, number]>) {
+    const person = worker();
+    person.position.set(wx, 0, wz);
+    person.rotation.y = yaw;
+    group.add(person);
+  }
 
   return group;
 }

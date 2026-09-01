@@ -15,8 +15,9 @@
 
 import * as THREE from "three";
 
-const BODYWORK = 0xd9a227;
-const DARK = 0x3b4149;
+/** Flow runs orange counterbalance trucks, not yellow ones. */
+const BODYWORK = 0xe4571f;
+const DARK = 0x2b3038;
 const STEEL = 0x8b949e;
 const RUBBER = 0x2b2f36;
 
