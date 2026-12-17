@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "flow:report": "vite-node scripts/flow-report.ts"
+    "flow:report": "vite-node scripts/flow-report.ts",
+    "flow:space": "vite-node scripts/flow-space.ts"
   },
   "dependencies": {
     "react": "^18.3.1",

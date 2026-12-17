@@ -51,6 +51,16 @@ export interface FlowRules {
   maxDailyDrivingMin: Rule<number>;
   breakAfterDrivingMin: Rule<number>;
   breakLengthMin: Rule<number>;
+  /** Whether a middle sledge or wooden stacker is at hand, which FLOW's rules require for any double stacking */
+  stackingSupportAvailable: Rule<boolean>;
+  /** Height the sledge or stacker adds between two pallets */
+  stackingSupportHeightMm: Rule<number>;
+  /** Space kept under the roof for the forklift to lift and withdraw */
+  roofClearanceMm: Rule<number>;
+  /** Boxes and loose pieces: gathered on a shared pallet per stop, or laid on the floor one by one */
+  looseHandling: Rule<"shared-pallet" | "floor">;
+  /** Destinations one truck may serve together, in unloading order (first listed = unloaded first) */
+  routeGroups: Rule<string[][]>;
   /** Names that mean the same destination: alias -> canonical name */
   tourAliases: Rule<Record<string, string>>;
 }
@@ -123,6 +133,28 @@ export const DEFAULT_RULES: FlowRules = {
   },
   breakAfterDrivingMin: { value: 270, source: "regulation", note: "45 min break after 4.5 h driving (TGA, as reported)." },
   breakLengthMin: { value: 45, source: "regulation", note: "As above." },
+  stackingSupportAvailable: {
+    value: true,
+    source: "assumed",
+    note: "FLOW's rules allow double stacking only with a middle sledge or wooden stacker. How many they have is not known yet.",
+  },
+  stackingSupportHeightMm: { value: 150, source: "assumed", note: "A pallet-deck-high sledge or stacker." },
+  roofClearanceMm: { value: 100, source: "assumed", note: "Forklift clearance under the roof." },
+  looseHandling: {
+    value: "shared-pallet",
+    source: "assumed",
+    note: "FLOW has not said whether Box and Piece orders ride on a shared pallet or on the floor.",
+  },
+  routeGroups: {
+    value: [
+      ["JED_AZIZ STORE", "JEDDAH HUB", "NAQEL HUB"],
+      ["MAKKAH HUB", "TAIF HUB"],
+      ["MED_AZIZ STORE", "MED HUB"],
+      ["KHAMIS HUB", "JIZAN HUB"],
+    ],
+    source: "assumed",
+    note: "Grouped by corridor from Jeddah. FLOW's real routes and drop order are still open.",
+  },
   tourAliases: {
     value: { "HB102_JED | Flow": "JEDDAH HUB" },
     source: "assumed",
