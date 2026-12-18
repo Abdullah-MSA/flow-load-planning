@@ -11,6 +11,7 @@
  */
 
 import type { CustomerOrder, PlacedPallet, Truck } from "../data/types";
+import { truckStops } from "../data/types";
 import type { PackResult, PalletGroup } from "./geometry";
 import { floorAreaMm2, groupPallets, packRows, positionsFor } from "./geometry";
 import type { PlanCandidate } from "./optimizer";
@@ -37,6 +38,17 @@ function planGroups(plan: PlanCandidate): PalletGroup[] {
 
 /** The packed rows for a plan — row count, floor used, and whether it fits. */
 export function packPlan(plan: PlanCandidate, truck: Truck): PackResult {
+  if (plan.layout) {
+    const fits = plan.usedLengthMm <= truck.innerLengthMm;
+    return {
+      rows: [],
+      rowCount: plan.layout.rows,
+      usedLengthMm: plan.usedLengthMm,
+      usedAreaMm2: plan.usedAreaMm2,
+      fits,
+      reason: fits ? null : "The planned layout runs past the doors",
+    };
+  }
   return packRows(planGroups(plan), truck);
 }
 
@@ -47,6 +59,7 @@ export function packPlan(plan: PlanCandidate, truck: Truck): PackResult {
  * each row: exactly the order a forklift driver would work in.
  */
 export function arrangeLoad(plan: PlanCandidate, truck: Truck): PlacedPallet[] {
+  if (plan.layout) return plan.layout.placed;
   const orders = new Map(plan.selected.map((order) => [order.id, order]));
   const pack = packPlan(plan, truck);
   const placed: PlacedPallet[] = [];
@@ -102,8 +115,14 @@ export function weightBalance(placed: PlacedPallet[], truck: Truck): WeightBalan
   };
 }
 
-function handlingDetail(fragile: number, nonStackable: number, ventilated: number): string {
+function handlingDetail(
+  fragile: number,
+  nonStackable: number,
+  ventilated: number,
+  stacked = 0,
+): string {
   const notes: string[] = [];
+  if (stacked) notes.push(`${stacked} pallet${stacked === 1 ? "" : "s"} carried on a sledge or stacker`);
   if (fragile) notes.push(`${fragile} fragile order kept upright`);
   if (nonStackable) notes.push(`${nonStackable} non-stackable order on the floor row`);
   if (ventilated) notes.push(`${ventilated} order needing air flow`);
@@ -132,13 +151,18 @@ export function validatePlan(
   const ventilated = plan.selected.filter((order) => order.handling.ventilation);
   const fragile = plan.selected.filter((order) => order.handling.fragile);
   const nonStackable = plan.selected.filter((order) => !order.handling.stackable);
-  const wrongHub = plan.selected.filter((o) => o.destination !== truck.destination);
+  const wrongHub = plan.selected.filter((o) => !truckStops(truck).includes(o.destination));
 
   // read from the declaration, not from what got placed: an over-height pallet is
   // rejected by the packer before it is ever given a position
-  const tallest = plan.selected
+  const tallestDeclared = plan.selected
     .flatMap((order) => order.pallets)
     .reduce((max, pallet) => Math.max(max, pallet.heightMm ?? 0), 0);
+  // a stacked pallet stands on what carries it: its top is what meets the roof
+  const tallest = placed.reduce(
+    (max, item) => Math.max(max, (item.position.zMm ?? 0) + item.pallet.heightMm),
+    tallestDeclared,
+  );
 
   // Every selected order must have all of its pallets on board
   const incomplete = plan.selected.filter(
@@ -153,14 +177,14 @@ export function validatePlan(
       label: "Dimensional Fit",
       status: pack.fits ? "Passed" : "Failed",
       detail: pack.fits
-        ? `${pack.rows.length} rows, ${(pack.usedLengthMm / 1000).toFixed(2)} m of ${(truck.innerLengthMm / 1000).toFixed(2)} m of floor · ${areaPct}% area`
+        ? `${pack.rowCount ?? pack.rows.length} rows, ${(pack.usedLengthMm / 1000).toFixed(2)} m of ${(truck.innerLengthMm / 1000).toFixed(2)} m of floor · ${areaPct}% area`
         : (pack.reason ?? "Load does not fit"),
       correction: pack.fits ? undefined : "Defer an order to the next load plan.",
     },
     {
       label: "Height Clearance",
       status: tallest <= truck.innerHeightMm ? "Passed" : "Failed",
-      detail: `Tallest pallet ${tallest} mm of ${truck.innerHeightMm} mm`,
+      detail: `Highest load ${tallest} mm of ${truck.innerHeightMm} mm`,
       correction:
         tallest <= truck.innerHeightMm ? undefined : "Re-declare the height or use a taller trailer.",
     },
@@ -174,7 +198,12 @@ export function validatePlan(
     {
       label: "Handling Compatibility",
       status: ventilated.length === 0 || truck.ventilated ? "Passed" : "Failed",
-      detail: handlingDetail(fragile.length, nonStackable.length, ventilated.length),
+      detail: handlingDetail(
+        fragile.length,
+        nonStackable.length,
+        ventilated.length,
+        placed.filter((item) => item.position.level === 2).length,
+      ),
       correction:
         ventilated.length === 0 || truck.ventilated
           ? undefined

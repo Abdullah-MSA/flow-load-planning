@@ -16,6 +16,9 @@ import OrderStaging from "./screens/OrderStaging";
 import RoleSelect from "./screens/RoleSelect";
 import ScanVerification from "./screens/ScanVerification";
 import ShipmentSubmitted from "./screens/ShipmentSubmitted";
+import FlowImport, { type FlowChoice } from "./flow-ui/FlowImport";
+import type { DayPlan } from "./flow/plan";
+import { groupFleet } from "./flow/twin";
 
 /**
  * The shell.
@@ -38,6 +41,15 @@ export default function App() {
 
   const [fleet, setFleet] = useState<FleetPlan | null>(null);
   const [activeTruck, setActiveTruck] = useState(0);
+
+  /** FLOW's own orders, when an Excel export has been loaded on the staff route */
+  const [flowDays, setFlowDays] = useState<DayPlan[] | null>(null);
+  const [flowChoice, setFlowChoice] = useState<FlowChoice | null>(null);
+  const flowRoute = useMemo(() => {
+    const day = flowDays?.find((d) => d.date === flowChoice?.date);
+    const group = day?.groups[flowChoice?.group ?? 0];
+    return group ? groupFleet(group) : null;
+  }, [flowDays, flowChoice]);
 
   /**
    * Scan events, kept per trailer.
@@ -87,7 +99,7 @@ export default function App() {
     // Truck one is filled by the existing planner; anything left that could
     // still travel goes on a second trailer rather than being deferred for the
     // sole reason that truck one ran out of floor.
-    setFleet(planFleet(orders, TRUCK));
+    setFleet(flowRoute ? flowRoute.fleet : planFleet(orders, TRUCK));
     setActiveTruck(0);
     setEventsByTruck({});
     goToStaff(2);
@@ -109,6 +121,33 @@ export default function App() {
       ...current,
       [truck.id]: [...(current[truck.id] ?? []), event],
     }));
+
+  /** A different set of orders: whatever was planned for the old one is gone. */
+  const resetStaff = () => {
+    setFleet(null);
+    setActiveTruck(0);
+    setEventsByTruck({});
+    setStaffStep(1);
+    setStaffReached(1);
+  };
+
+  const loadFlow = (days: DayPlan[]) => {
+    setFlowDays(days);
+    const first = days.find((d) => d.groups.length) ?? days[0];
+    setFlowChoice(first ? { date: first.date, group: 0 } : null);
+    resetStaff();
+  };
+
+  const chooseFlow = (choice: FlowChoice) => {
+    setFlowChoice(choice);
+    resetStaff();
+  };
+
+  const clearFlow = () => {
+    setFlowDays(null);
+    setFlowChoice(null);
+    resetStaff();
+  };
 
   const switchRole = () => {
     setRole(null);
@@ -155,7 +194,7 @@ export default function App() {
   return (
     <div className="app">
       <Topbar
-        hub={HUB}
+        hub={flowRoute ? (staffStep >= 2 ? truck.destination : "FLOW routes") : HUB}
         truckId={staffStep >= 2 ? truck.id : undefined}
         role="staff"
         onSwitchRole={switchRole}
@@ -169,10 +208,24 @@ export default function App() {
 
       {staffStep === 1 && (
         <OrderStaging
-          orders={orders}
-          truck={TRUCK}
+          orders={flowRoute ? flowRoute.orders : orders}
+          truck={flowRoute?.fleet.loads[0]?.truck ?? TRUCK}
           submission={submission}
+          sourceLabel={
+            flowRoute
+              ? `FLOW · ${flowChoice?.date} · ${flowRoute.fleet.loads.length} truck${flowRoute.fleet.loads.length === 1 ? "" : "s"}`
+              : undefined
+          }
           onGenerate={generatePlan}
+          importBar={
+            <FlowImport
+              days={flowDays}
+              choice={flowChoice}
+              onLoad={loadFlow}
+              onChoose={chooseFlow}
+              onClear={clearFlow}
+            />
+          }
         />
       )}
 

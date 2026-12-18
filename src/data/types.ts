@@ -133,7 +133,12 @@ export interface Truck {
   refrigerated: boolean;
   /** Curtain sides give the load air flow */
   ventilated: boolean;
+  /** Every hub a multi-drop truck calls at; absent = only `destination` */
+  stops?: string[];
 }
+
+/** The hubs a truck may carry orders for. */
+export const truckStops = (truck: Truck): string[] => truck.stops ?? [truck.destination];
 
 /**
  * A place on the trailer floor.
@@ -157,6 +162,14 @@ export interface Position {
   /** Footprint as laid down: along the trailer, and across it */
   depthMm: number;
   acrossMm: number;
+  /** Height of the pallet's base above the floor; absent or 0 = on the floor */
+  zMm?: number;
+  /** 2 = carried above another pallet */
+  level?: 1 | 2;
+  /** What carries a level-2 pallet */
+  support?: "sledge" | "stacker" | null;
+  /** Floor width the whole stack takes, stacker posts included */
+  stackWidthMm?: number;
 }
 
 /** One pallet placed in one position, with its loading and unloading order */

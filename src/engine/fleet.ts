@@ -18,7 +18,7 @@
  */
 
 import type { CustomerOrder, Truck } from "../data/types";
-import { orderCompletion, truckSuitsOrder } from "../data/types";
+import { orderCompletion, truckStops, truckSuitsOrder } from "../data/types";
 import { bestPlan, eligibleOrders, orderFootprint, type PlanCandidate } from "./optimizer";
 
 /** How many trailers a shipment may be spread over. */
@@ -68,7 +68,7 @@ export function fitProblem(order: CustomerOrder, truck: Truck): string | null {
   if (orderCompletion(order).status === "Incomplete") {
     return "Shipment data incomplete";
   }
-  if (order.destination !== truck.destination) {
+  if (!truckStops(truck).includes(order.destination)) {
     return `Routed to ${order.destination}, not ${truck.destination}`;
   }
   if (!truckSuitsOrder(truck, order)) {

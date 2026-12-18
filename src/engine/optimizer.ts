@@ -21,7 +21,7 @@
  * instant, and it hands back ranked alternatives for free.
  */
 
-import type { CustomerOrder, MeasuredPallet, Truck } from "../data/types";
+import type { CustomerOrder, MeasuredPallet, PlacedPallet, Truck } from "../data/types";
 import { isMeasured, isPlannable, truckSuitsOrder } from "../data/types";
 import { floorAreaMm2, groupPallets, orderDepthMm } from "./geometry";
 
@@ -45,6 +45,11 @@ export interface PlanCandidate {
   splitOrders: number;
   /** Priority + deadline score, used only to rank equally full plans */
   priorityScore: number;
+  /**
+   * A layout planned elsewhere (the FLOW engine, with stacking). When present
+   * it is the arrangement: nothing re-packs it.
+   */
+  layout?: { placed: PlacedPallet[]; rows: number };
 }
 
 const PRIORITY_WEIGHT: Record<CustomerOrder["priority"], number> = {

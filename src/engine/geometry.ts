@@ -173,6 +173,8 @@ export interface PackedRow {
 
 export interface PackResult {
   rows: PackedRow[];
+  /** Row count when `rows` is not filled in (a layout planned elsewhere) */
+  rowCount?: number;
   /** Floor length consumed, including the gap behind the last row */
   usedLengthMm: number;
   /** Floor area covered by pallet footprints */

@@ -152,8 +152,10 @@ export default function TopView({
             ? weightColor(item.pallet.weightKg, minWeight, maxWeight)
             : item.order.color;
 
-        const w = item.position.depthMm * SCALE;
-        const h = item.position.acrossMm * SCALE;
+        // a pallet carried above another is drawn smaller, inside the one below it
+        const upper = item.position.level === 2 ? 0.62 : 1;
+        const w = item.position.depthMm * SCALE * upper;
+        const h = item.position.acrossMm * SCALE * upper;
         const x = px(item.position.xCenterMm) - w / 2;
         const y = py(item.position.yCenterMm) - h / 2;
 
@@ -203,7 +205,9 @@ export default function TopView({
               height={h}
               rx="1.2"
               fill="none"
-              stroke={selected || isNext ? "#111827" : inOrder ? "#f43f46" : "#ffffff"}
+              stroke={
+                selected || isNext ? "#111827" : inOrder ? "#f43f46" : upper < 1 ? "#111827" : "#ffffff"
+              }
               strokeWidth={selected || isNext || inOrder ? 1.6 : 0.6}
               strokeDasharray={isNext && !selected ? "3 2" : undefined}
             />
