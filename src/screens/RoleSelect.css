@@ -77,3 +77,5 @@
     grid-template-columns: 1fr;
   }
 }
+
+.rolegate__flowfile { display: block; margin-top: 18px; text-align: center; color: var(--coral); font-weight: 600; text-decoration: none; }

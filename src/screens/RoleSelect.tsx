@@ -34,6 +34,9 @@ export default function RoleSelect({ onChoose }: Props) {
             </button>
           ))}
         </div>
+        <a className="rolegate__flowfile" href="#flow" dir="rtl">
+          تجربة: تخطيط التحميل من ملف إكسل FLOW ←
+        </a>
       </div>
     </main>
   );
