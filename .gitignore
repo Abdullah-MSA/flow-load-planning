@@ -25,3 +25,9 @@ legacy/flow.db-shm
 Thumbs.db
 .vscode/
 .idea/
+
+# company data (FLOW exports) never goes in git
+data/
+*.xlsx
+*.xls
+*.csv

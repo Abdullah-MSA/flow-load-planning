@@ -344,7 +344,7 @@ export default function LoadPlan({
               <span className="loadstats__label">Pallets</span>
             </div>
             <div>
-              <span className="loadstats__value">{pack.rows.length}</span>
+              <span className="loadstats__value">{pack.rowCount ?? pack.rows.length}</span>
               <span className="loadstats__label">Rows</span>
             </div>
             <div>
@@ -361,7 +361,7 @@ export default function LoadPlan({
 
           <div className="loadstats__note">
             <span>
-              {total} pallets · {pack.rows.length} rows ·{" "}
+              {total} pallets · {pack.rowCount ?? pack.rows.length} rows ·{" "}
               {(pack.usedLengthMm / 1000).toFixed(2)} m of{" "}
               {(truck.innerLengthMm / 1000).toFixed(2)} m
             </span>

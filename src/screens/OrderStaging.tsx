@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import type { Submission } from "../data/submission";
 import type { CustomerOrder, Truck } from "../data/types";
@@ -17,6 +17,10 @@ interface Props {
   /** The customer's handover, when there has been one */
   submission: Submission | null;
   onGenerate: () => void;
+  /** The FLOW import bar, when the shell offers one */
+  importBar?: ReactNode;
+  /** Where the orders came from, when not from a customer handover */
+  sourceLabel?: string;
 }
 
 /**
@@ -31,7 +35,7 @@ interface Props {
  * Pallet IDs and handling open on a click, because twenty-seven chips laid out
  * at once is a wall, not a list.
  */
-export default function OrderStaging({ orders, truck, submission, onGenerate }: Props) {
+export default function OrderStaging({ orders, truck, submission, onGenerate, importBar, sourceLabel }: Props) {
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [selectedPalletId, setSelectedPalletId] = useState<string | null>(null);
 
@@ -66,13 +70,17 @@ export default function OrderStaging({ orders, truck, submission, onGenerate }: 
           </p>
         </div>
         <div className="page__actions">
-          <span className={`tag ${submission ? "tag--success" : "tag--warning"}`}>
-            {submission
+          <span className={`tag ${submission || sourceLabel ? "tag--success" : "tag--warning"}`}>
+            {sourceLabel
+              ? sourceLabel
+              : submission
               ? `${submission.reference} · ${submission.orderCount} orders received`
               : "Awaiting customer submission"}
           </span>
         </div>
       </div>
+
+      {importBar}
 
       <div className="staging">
         <section className="staging__stage card">

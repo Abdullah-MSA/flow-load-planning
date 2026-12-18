@@ -323,6 +323,7 @@ export default function DockScene({
         staging: staging[index],
         target: {
           x: originX + item.position.xCenterMm / 1000,
+          y: (item.position.zMm ?? 0) / 1000,
           z: item.position.yCenterMm / 1000,
         },
         index,
@@ -331,6 +332,47 @@ export default function DockScene({
       group.position.set(staging[index].x, DOCK_HEIGHT, staging[index].z);
       scene.add(group);
       palletMap.set(item.pallet.id, group);
+    });
+
+    // A pallet carried above another stands on a sledge or a wooden stacker.
+    // The support goes in with the pallet it carries.
+    const supports = new Map<number, THREE.Group>();
+    const sledgeMat = new THREE.MeshStandardMaterial({ color: 0xe07a2e, roughness: 0.8 });
+    const stackerMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 });
+    placed.forEach((item, index) => {
+      const { position } = item;
+      if (position.level !== 2 || !position.support) return;
+      const zM = (position.zMm ?? 0) / 1000;
+      const along = position.depthMm / 1000;
+      const cx = originX + position.xCenterMm / 1000;
+      const cz = position.yCenterMm / 1000;
+      const support = new THREE.Group();
+      const add = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        support.add(mesh);
+      };
+      if (position.support === "sledge") {
+        const board = 0.15;
+        add(along - 0.04, board, position.acrossMm / 1000 - 0.04, cx, DOCK_HEIGHT + zM - board / 2, cz, sledgeMat);
+      } else {
+        const width = (position.stackWidthMm ?? position.acrossMm) / 1000;
+        const post = 0.08;
+        const beam = 0.15;
+        for (const dz of [-(width - post) / 2, (width - post) / 2]) {
+          for (const dx of [-(along - post) / 2, (along - post) / 2]) {
+            add(post, zM, post, cx + dx, DOCK_HEIGHT + zM / 2, cz + dz, stackerMat);
+          }
+          add(along, beam, post, cx, DOCK_HEIGHT + zM - beam / 2, cz + dz, stackerMat);
+        }
+        for (const dx of [-(along - post) / 2, 0, (along - post) / 2]) {
+          add(post, beam * 0.6, width, cx + dx, DOCK_HEIGHT + zM - beam * 0.3, cz, stackerMat);
+        }
+      }
+      support.visible = false;
+      scene.add(support);
+      supports.set(index, support);
     });
 
     // ------------------------------------------------------------ forklift
@@ -421,7 +463,11 @@ export default function DockScene({
 
         if (pose.carrying) {
           const carried = carriedPalletPosition(pose);
-          group.position.set(carried.x, DOCK_HEIGHT + carried.lift, carried.z);
+          // raise a stacked pallet to its level as the forklift nears its place
+          const target = group.userData.target;
+          const away = Math.hypot(carried.x - target.x, carried.z - target.z);
+          const raise = target.y * Math.min(1, Math.max(0, 1 - (away - 0.5) / 3));
+          group.position.set(carried.x, DOCK_HEIGHT + carried.lift + raise, carried.z);
         }
       } else {
         forklift.group.position.set(FORKLIFT_HOME.x, DOCK_HEIGHT, FORKLIFT_HOME.z);
@@ -438,8 +484,15 @@ export default function DockScene({
         const loaded = i < current.step;
         const travelling = moving && i === current.step;
 
+        const support = supports.get(i);
+        if (support) support.visible = loaded || travelling;
+
         if (loaded) {
-          group.position.set(group.userData.target.x, DOCK_HEIGHT, group.userData.target.z);
+          group.position.set(
+            group.userData.target.x,
+            DOCK_HEIGHT + group.userData.target.y,
+            group.userData.target.z,
+          );
         } else if (!travelling) {
           group.position.set(group.userData.staging.x, DOCK_HEIGHT, group.userData.staging.z);
         }
