@@ -8,15 +8,22 @@
  *      They are gathered onto shared pallets per stop (or laid on the floor
  *      at their real size, if FLOW says that is how they ride).
  *   2. Low pallets with the truck's full height empty above them. Two pallets
- *      of the same stop and pallet size share one floor place when a middle
- *      sledge or wooden stacker is available, as FLOW's rules require, the
- *      heavier one underneath, and only when both fit under the roof.
+ *      of the same stop share one floor place, only with one of the two
+ *      supports FLOW's rules allow and only under the roof:
+ *        - a middle sledge, laid on the lower pallet's goods. Those goods then
+ *          carry the upper pallet, so it must be light, lighter than the lower
+ *          one, and the lower deck must be wood. It takes no extra floor.
+ *        - a wooden stacker, whose posts stand on the floor beside the lower
+ *          pallet and carry the upper one. The goods below carry nothing, but
+ *          the posts widen the place, which a full Lorry row has no room for.
+ *      The sledge is preferred; the stacker only where the sledge is refused.
  *   3. Pieces longer than their pallet. Such a pallet covers as much floor as
  *      its longest piece, so it is packed at that size rather than pretended
  *      to fit one grid place.
  *
  * The floor itself is filled in rows across the truck, nose to door, the way
- * a forklift loads: the last stop goes in first. With plain pallets this
+ * a forklift loads: the last stop goes in first. Each row is centred across
+ * the truck, so any spare width is split between the two walls. With plain pallets this
  * reproduces FLOW's own counts exactly (Lorry 14 short / 9 long, etc.).
  */
 
@@ -41,17 +48,21 @@ export interface LoadUnit {
   goodsVolumeM3: number;
 }
 
-/** One floor place: a unit, possibly with a second unit on a sledge above it. */
+export type StackSupport = "sledge" | "stacker";
+
+/** One floor place: a unit, possibly with a second unit above it on a sledge or stacker. */
 export interface FloorStack {
   bottom: LoadUnit;
   top: LoadUnit | null;
+  /** Set exactly when there is a top unit */
+  support: StackSupport | null;
   heightMm: number;
 }
 
 export interface PlacedStack extends FloorStack {
   /** Distance of the near edge from the nose */
   xMm: number;
-  /** Distance of the near edge from the left wall */
+  /** Distance of the near edge from the left wall; rows are centred across the truck */
   yMm: number;
   /** Footprint as laid: along the truck, across it */
   alongMm: number;
@@ -168,13 +179,16 @@ export function shareLooseUnits(loose: LoadUnit[], rules: FlowRules = DEFAULT_RU
 }
 
 /**
- * Pair same-stop, same-footprint pallets onto one floor place where FLOW's
- * rules and the roof allow. Pairs the tallest with the tallest partner that
- * still fits, so low pallets are not wasted on each other.
+ * Pair same-stop pallets onto one floor place where FLOW's rules and the roof
+ * allow. Works from the tallest pallet down, giving each the tallest partner
+ * that still fits, so low pallets are not wasted on each other. A sledge pair
+ * is preferred; a stacker pair is used only when no sledge pair is possible.
  */
 export function stackUnits(units: LoadUnit[], innerHeightMm: number, rules: FlowRules = DEFAULT_RULES): FloorStack[] {
-  const single = (u: LoadUnit): FloorStack => ({ bottom: u, top: null, heightMm: u.heightMm });
-  if (!rules.stackingSupportAvailable.value) return units.map(single);
+  const single = (u: LoadUnit): FloorStack => ({ bottom: u, top: null, support: null, heightMm: u.heightMm });
+  const sledge = rules.sledgeAvailable.value;
+  const stacker = rules.stackerAvailable.value;
+  if (!sledge && !stacker) return units.map(single);
 
   const limit = innerHeightMm - rules.roofClearanceMm.value - rules.stackingSupportHeightMm.value;
   const stacks: FloorStack[] = [];
@@ -188,46 +202,65 @@ export function stackUnits(units: LoadUnit[], innerHeightMm: number, rules: Flow
     groups.set(key, [...(groups.get(key) ?? []), u]);
   }
 
+  /** How `a` and `b` can share a place with this support, lower unit first, or null. */
+  const pair = (a: LoadUnit, b: LoadUnit, support: StackSupport): [LoadUnit, LoadUnit] | null => {
+    if (a.heightMm + b.heightMm > limit) return null;
+    for (const [bottom, top] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      // The upper pallet must be fully carried: never longer than the one below.
+      if (top.lengthMm > bottom.lengthMm) continue;
+      if (support === "sledge" && sledge) {
+        if (bottom.canCarryLoad && top.weightKg <= bottom.weightKg && top.weightKg <= rules.sledgeMaxTopWeightKg.value) return [bottom, top];
+      } else if (support === "stacker" && stacker) {
+        if (top.weightKg <= rules.stackerMaxTopWeightKg.value) return [bottom, top];
+      }
+    }
+    return null;
+  };
+
   for (const group of groups.values()) {
     const free = [...group].sort((a, b) => b.heightMm - a.heightMm);
     while (free.length) {
       const first = free.shift()!;
-      // Tallest partner that fits under the roof with `first`. The lower pallet must be
-      // load-bearing, at least as heavy, and at least as long, so the upper one is fully carried.
-      const pairOf = (other: LoadUnit): [LoadUnit, LoadUnit] | null => {
-        if (first.heightMm + other.heightMm > limit) return null;
-        for (const [bottom, top] of [
-          [first, other],
-          [other, first],
-        ] as const) {
-          if (bottom.canCarryLoad && top.weightKg <= bottom.weightKg && top.lengthMm <= bottom.lengthMm) return [bottom, top];
+      let match: { index: number; support: StackSupport; units: [LoadUnit, LoadUnit] } | null = null;
+      for (const support of ["sledge", "stacker"] as const) {
+        const index = free.findIndex((other) => pair(first, other, support) !== null);
+        if (index >= 0) {
+          match = { index, support, units: pair(first, free[index], support)! };
+          break;
         }
-        return null;
-      };
-      const index = free.findIndex((other) => pairOf(other) !== null);
-      if (index < 0) {
+      }
+      if (!match) {
         stacks.push(single(first));
         continue;
       }
-      const [bottom, top] = pairOf(free.splice(index, 1)[0])!;
-      stacks.push({ bottom, top, heightMm: bottom.heightMm + rules.stackingSupportHeightMm.value + top.heightMm });
+      free.splice(match.index, 1);
+      const [bottom, top] = match.units;
+      stacks.push({ bottom, top, support: match.support, heightMm: bottom.heightMm + rules.stackingSupportHeightMm.value + top.heightMm });
     }
   }
   return stacks;
 }
 
-/** Floor footprint of a stack as it will be laid in this truck. */
+/** Floor footprint of a stack as it will be laid in this truck, stacker posts included. */
 function orient(stack: FloorStack, truck: FlowTruck, rules: FlowRules): { alongMm: number; acrossMm: number } | null {
   const { lengthMm, widthMm, kind } = stack.bottom;
+  // A stacker's posts stand on the floor on each side, across the truck.
+  const posts = stack.support === "stacker" ? 2 * rules.stackerPostMm.value : 0;
   const options: [number, number][] = [
-    [lengthMm, widthMm],
-    [widthMm, lengthMm],
+    [lengthMm, widthMm + posts],
+    [widthMm, lengthMm + posts],
   ];
   // Plain pallets take FLOW's grid orientation; anything else the one that fits more per row.
   if (kind !== "Loose") {
     const grid = floorGrid(truck, kind, rules);
     const spec = rules.pallets[kind].value;
-    if (lengthMm === spec.lengthMm && widthMm === spec.widthMm) return { alongMm: grid.alongMm, acrossMm: grid.acrossMm };
+    if (lengthMm === spec.lengthMm && widthMm === spec.widthMm) {
+      const dims = { alongMm: grid.alongMm, acrossMm: grid.acrossMm + posts };
+      if (dims.acrossMm <= truck.innerWidthMm) return dims;
+    }
   }
   const fits = options.filter(([along, across]) => along <= truck.innerLengthMm && across <= truck.innerWidthMm);
   if (!fits.length) return null;
@@ -283,8 +316,10 @@ export function fillTruck(stacksByStop: FloorStack[][], truck: FlowTruck, rules:
   const placed: PlacedStack[] = [];
   let x = 0;
   rows.forEach((row, i) => {
+    // Centre each row across the truck, so the load sits on the centreline and not against one wall.
+    const margin = (truck.innerWidthMm - row.usedAcross) / 2;
     for (const s of row.stacks) {
-      placed.push({ ...s.stack, xMm: x, yMm: s.y, alongMm: s.along, acrossMm: s.across, row: i + 1, stop: s.stop + 1 });
+      placed.push({ ...s.stack, xMm: x, yMm: margin + s.y, alongMm: s.along, acrossMm: s.across, row: i + 1, stop: s.stop + 1 });
     }
     x += row.depth;
   });

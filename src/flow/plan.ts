@@ -15,7 +15,7 @@ import type { FlowOrder } from "./types";
 export interface SpaceOptions {
   /** Gather Box/Piece orders onto shared pallets per stop (else each takes a Short pallet place) */
   shareLoose: boolean;
-  /** Double-stack with sledge/stacker where FLOW's rules allow */
+  /** Double-stack on a sledge or stacker where FLOW's rules allow */
   stack: boolean;
 }
 
@@ -93,7 +93,7 @@ export function planGroup(
   let best: GroupPlan | null = null;
   for (const truck of [...trucks].sort((a, b) => a.innerLengthMm * a.innerWidthMm - b.innerLengthMm * b.innerWidthMm)) {
     const stacksByStop = unitsByStop.map((units) =>
-      options.stack ? stackUnits(units, truck.innerHeightMm, rules) : units.map((u) => ({ bottom: u, top: null, heightMm: u.heightMm })),
+      options.stack ? stackUnits(units, truck.innerHeightMm, rules) : units.map((u) => ({ bottom: u, top: null, support: null, heightMm: u.heightMm })),
     );
     const fills = packIntoTrucks(stacksByStop, truck, rules);
     if (!fills) continue;

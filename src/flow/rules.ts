@@ -51,9 +51,17 @@ export interface FlowRules {
   maxDailyDrivingMin: Rule<number>;
   breakAfterDrivingMin: Rule<number>;
   breakLengthMin: Rule<number>;
-  /** Whether a middle sledge or wooden stacker is at hand, which FLOW's rules require for any double stacking */
-  stackingSupportAvailable: Rule<boolean>;
-  /** Height the sledge or stacker adds between two pallets */
+  /** A middle sledge pallet: laid on the lower pallet's goods, which then carry the upper pallet */
+  sledgeAvailable: Rule<boolean>;
+  /** Heaviest upper pallet the lower goods may carry through a sledge */
+  sledgeMaxTopWeightKg: Rule<number>;
+  /** A wooden stacker: a frame whose posts stand on the floor beside the lower pallet and carry the upper one */
+  stackerAvailable: Rule<boolean>;
+  /** Thickness of one stacker post; a post stands on each side across the truck, outside the pallet */
+  stackerPostMm: Rule<number>;
+  /** Heaviest upper pallet a stacker carries */
+  stackerMaxTopWeightKg: Rule<number>;
+  /** Height the sledge, or the stacker's top beam, adds between two pallets */
   stackingSupportHeightMm: Rule<number>;
   /** Space kept under the roof for the forklift to lift and withdraw */
   roofClearanceMm: Rule<number>;
@@ -133,11 +141,23 @@ export const DEFAULT_RULES: FlowRules = {
   },
   breakAfterDrivingMin: { value: 270, source: "regulation", note: "45 min break after 4.5 h driving (TGA, as reported)." },
   breakLengthMin: { value: 45, source: "regulation", note: "As above." },
-  stackingSupportAvailable: {
+  sledgeAvailable: {
     value: true,
     source: "assumed",
     note: "FLOW's rules allow double stacking only with a middle sledge or wooden stacker. How many they have is not known yet.",
   },
+  sledgeMaxTopWeightKg: {
+    value: 100,
+    source: "assumed",
+    note: "FLOW's guide lays the sledge on the lower pallet's small top layer, so those cartons carry the upper pallet. Half the sample's pallets weigh under 43 kg.",
+  },
+  stackerAvailable: { value: true, source: "assumed", note: "As for the sledge." },
+  stackerPostMm: {
+    value: 80,
+    source: "assumed",
+    note: "FLOW's guide draws the posts on the floor outside the pallet. Real size unknown.",
+  },
+  stackerMaxTopWeightKg: { value: 500, source: "assumed", note: "Not in FLOW's sheets." },
   stackingSupportHeightMm: { value: 150, source: "assumed", note: "A pallet-deck-high sledge or stacker." },
   roofClearanceMm: { value: 100, source: "assumed", note: "Forklift clearance under the roof." },
   looseHandling: {

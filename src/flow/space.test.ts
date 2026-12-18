@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { FLOW_TRUCKS } from "./fleet";
+import { DEFAULT_RULES } from "./rules";
 import { AS_DECLARED, OPTIMIZED, planDay } from "./plan";
 import { fillTruck, shareLooseUnits, stackUnits, unitsForOrder, type FloorStack, type LoadUnit } from "./space";
 import type { FlowLine, FlowOrder } from "./types";
@@ -23,7 +24,7 @@ const pallet = (over: Partial<LoadUnit> = {}): LoadUnit => ({
   goodsVolumeM3: 0.3,
   ...over,
 });
-const alone = (u: LoadUnit): FloorStack => ({ bottom: u, top: null, heightMm: u.heightMm });
+const alone = (u: LoadUnit): FloorStack => ({ bottom: u, top: null, support: null, heightMm: u.heightMm });
 const many = (n: number, over: Partial<LoadUnit> = {}) => Array.from({ length: n }, (_, i) => pallet({ id: `P${i}`, ...over }));
 
 const flowLine = (over: Partial<FlowLine> = {}): FlowLine => ({
@@ -90,9 +91,19 @@ describe("stackUnits", () => {
     expect(stack.top?.id).toBe("light");
   });
 
-  it("never stacks onto a paper deck", () => {
-    const stacks = stackUnits([pallet({ canCarryLoad: false }), pallet({ canCarryLoad: false })], lorry.innerHeightMm);
+  it("never lays a sledge on a paper deck, but a stacker may stand over one", () => {
+    const [stack] = stackUnits([pallet({ canCarryLoad: false }), pallet({ canCarryLoad: false })], lorry.innerHeightMm);
+    expect(stack.support).toBe("stacker");
+    const noStacker = { ...DEFAULT_RULES, stackerAvailable: { ...DEFAULT_RULES.stackerAvailable, value: false } };
+    const stacks = stackUnits([pallet({ canCarryLoad: false }), pallet({ canCarryLoad: false })], lorry.innerHeightMm, noStacker);
     expect(stacks.every((s) => s.top === null)).toBe(true);
+  });
+
+  it("prefers a sledge, and uses a stacker when the upper pallet is too heavy for the goods below", () => {
+    const [light] = stackUnits([pallet({ weightKg: 300 }), pallet({ weightKg: 80 })], lorry.innerHeightMm);
+    expect(light.support).toBe("sledge");
+    const [heavy] = stackUnits([pallet({ weightKg: 300 }), pallet({ weightKg: 250 })], lorry.innerHeightMm);
+    expect(heavy.support).toBe("stacker");
   });
 
   it("keeps the pair under the roof", () => {
@@ -100,9 +111,38 @@ describe("stackUnits", () => {
     expect(stacks).toHaveLength(2);
   });
 
-  it("does not let a longer pallet ride on a shorter one", () => {
-    const stacks = stackUnits([pallet({ lengthMm: 2400, weightKg: 50 }), pallet({ weightKg: 200 })], lorry.innerHeightMm);
-    expect(stacks).toHaveLength(2);
+  it("never lets a longer pallet ride on a shorter one", () => {
+    const [stack] = stackUnits([pallet({ lengthMm: 2400, weightKg: 50 }), pallet({ weightKg: 200 })], lorry.innerHeightMm);
+    expect(stack.bottom.lengthMm).toBe(2400);
+    expect(stack.support).toBe("stacker"); // the sledge would need the heavier one below
+  });
+});
+
+describe("stacker posts", () => {
+  const stackerPair = (i: number): FloorStack => ({
+    bottom: pallet({ id: `B${i}` }),
+    top: pallet({ id: `T${i}` }),
+    support: "stacker",
+    heightMm: 1350,
+  });
+
+  it("leave no room for two stacker pairs abreast in a Lorry", () => {
+    // Two short pallets abreast fill the Lorry's 2400 mm exactly; posts need more.
+    const fill = fillTruck([[stackerPair(1), stackerPair(2)]], lorry)!;
+    expect(fill.rows).toBe(2);
+  });
+
+  it("fit two abreast in the container's spare width", () => {
+    const fill = fillTruck([[stackerPair(1), stackerPair(2)]], container)!;
+    expect(fill.rows).toBe(1);
+  });
+});
+
+describe("row placement", () => {
+  it("centres a part-filled row across the truck", () => {
+    const fill = fillTruck([[alone(pallet())]], lorry)!;
+    const [only] = fill.stacks;
+    expect(only.yMm).toBe((lorry.innerWidthMm - only.acrossMm) / 2);
   });
 });
 
