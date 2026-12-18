@@ -118,6 +118,25 @@ describe("stackUnits", () => {
   });
 });
 
+describe("fixed support sizes", () => {
+  it("does not let an upper pallet stick out past the sledge", () => {
+    // Upper pallet carries a 1.5 m piece; the short sledge is 1.2 m, so only a stacker can take it.
+    const [stack] = stackUnits([pallet({ lengthMm: 2400, weightKg: 300 }), pallet({ lengthMm: 1500, weightKg: 60 })], lorry.innerHeightMm);
+    expect(stack.support).toBe("stacker");
+  });
+
+  it("only puts a pallet under a stacker if it clears the beam", () => {
+    const stacks = stackUnits([pallet({ heightMm: 1300, canCarryLoad: false }), pallet({ heightMm: 300, canCarryLoad: false })], lorry.innerHeightMm);
+    expect(stacks.every((s) => s.top === null)).toBe(true);
+  });
+
+  it("counts the sledge's own weight against the payload", () => {
+    const [stack] = stackUnits([pallet({ weightKg: 200 }), pallet({ weightKg: 80 })], lorry.innerHeightMm);
+    expect(stack.support).toBe("sledge");
+    expect(fillTruck([[stack]], lorry)!.weightKg).toBe(200 + 80 + DEFAULT_RULES.sledges.value.Short.weightKg);
+  });
+});
+
 describe("stacker posts", () => {
   const stackerPair = (i: number): FloorStack => ({
     bottom: pallet({ id: `B${i}` }),

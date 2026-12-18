@@ -24,6 +24,13 @@ export interface PalletSpec {
   emptyWeightKg: number;
 }
 
+export interface SupportSpec {
+  lengthMm: number;
+  widthMm: number;
+  heightMm: number;
+  weightKg: number;
+}
+
 export interface FlowRules {
   pallets: Record<"Short" | "Long", Rule<PalletSpec>>;
   /** Highest a loaded pallet may stand, deck included */
@@ -53,16 +60,21 @@ export interface FlowRules {
   breakLengthMin: Rule<number>;
   /** A middle sledge pallet: laid on the lower pallet's goods, which then carry the upper pallet */
   sledgeAvailable: Rule<boolean>;
-  /** Heaviest upper pallet the lower goods may carry through a sledge */
+  /** The sledge itself, one size per pallet kind: it only goes on a pallet at least its size */
+  sledges: Rule<Record<"Short" | "Long", SupportSpec>>;
+  /** Heaviest upper pallet a sledge may carry */
   sledgeMaxTopWeightKg: Rule<number>;
   /** A wooden stacker: a frame whose posts stand on the floor beside the lower pallet and carry the upper one */
   stackerAvailable: Rule<boolean>;
   /** Thickness of one stacker post; a post stands on each side across the truck, outside the pallet */
   stackerPostMm: Rule<number>;
+  /** Height of the stacker's top beam */
+  stackerBeamHeightMm: Rule<number>;
+  /** Fixed clear height under the beam: the lower pallet must be no taller */
+  stackerClearHeightMm: Rule<number>;
+  stackerWeightKg: Rule<number>;
   /** Heaviest upper pallet a stacker carries */
   stackerMaxTopWeightKg: Rule<number>;
-  /** Height the sledge, or the stacker's top beam, adds between two pallets */
-  stackingSupportHeightMm: Rule<number>;
   /** Space kept under the roof for the forklift to lift and withdraw */
   roofClearanceMm: Rule<number>;
   /** Boxes and loose pieces: gathered on a shared pallet per stop, or laid on the floor one by one */
@@ -146,6 +158,14 @@ export const DEFAULT_RULES: FlowRules = {
     source: "assumed",
     note: "FLOW's rules allow double stacking only with a middle sledge or wooden stacker. How many they have is not known yet.",
   },
+  sledges: {
+    value: {
+      Short: { lengthMm: 1200, widthMm: 1000, heightMm: 150, weightKg: 20 },
+      Long: { lengthMm: 2000, widthMm: 800, heightMm: 150, weightKg: 25 },
+    },
+    source: "assumed",
+    note: "Sized like FLOW's pallets so a sledge covers the pallet below exactly; deck-high; lighter than an empty pallet (no bottom boards). FLOW to confirm.",
+  },
   sledgeMaxTopWeightKg: {
     value: 100,
     source: "assumed",
@@ -157,8 +177,14 @@ export const DEFAULT_RULES: FlowRules = {
     source: "assumed",
     note: "FLOW's guide draws the posts on the floor outside the pallet. Real size unknown.",
   },
+  stackerBeamHeightMm: { value: 150, source: "assumed", note: "Not in FLOW's sheets." },
+  stackerClearHeightMm: {
+    value: 1200,
+    source: "assumed",
+    note: "A stacker's posts have a fixed length, so only pallets lower than this fit under it. FLOW to confirm.",
+  },
+  stackerWeightKg: { value: 40, source: "assumed", note: "Not in FLOW's sheets." },
   stackerMaxTopWeightKg: { value: 500, source: "assumed", note: "Not in FLOW's sheets." },
-  stackingSupportHeightMm: { value: 150, source: "assumed", note: "A pallet-deck-high sledge or stacker." },
   roofClearanceMm: { value: 100, source: "assumed", note: "Forklift clearance under the roof." },
   looseHandling: {
     value: "shared-pallet",

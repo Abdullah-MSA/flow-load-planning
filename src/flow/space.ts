@@ -10,12 +10,16 @@
  *   2. Low pallets with the truck's full height empty above them. Two pallets
  *      of the same stop share one floor place, only with one of the two
  *      supports FLOW's rules allow and only under the roof:
- *        - a middle sledge, laid on the lower pallet's goods. Those goods then
- *          carry the upper pallet, so it must be light, lighter than the lower
- *          one, and the lower deck must be wood. It takes no extra floor.
- *        - a wooden stacker, whose posts stand on the floor beside the lower
- *          pallet and carry the upper one. The goods below carry nothing, but
+ *        - a middle sledge, a fixed-size board laid on the lower pallet's
+ *          goods. It only goes on a pallet at least its size, the upper pallet
+ *          must not stick out past it, and the goods below carry the upper
+ *          pallet, so it must be light, lighter than the lower one, and the
+ *          lower deck must be wood. It takes no extra floor.
+ *        - a wooden stacker, a frame of fixed height whose posts stand on the
+ *          floor beside the lower pallet and carry the upper one. The lower
+ *          pallet must fit under its beam. The goods below carry nothing, but
  *          the posts widen the place, which a full Lorry row has no room for.
+ *      Either support's own weight counts against the truck's payload.
  *      The sledge is preferred; the stacker only where the sledge is refused.
  *   3. Pieces longer than their pallet. Such a pallet covers as much floor as
  *      its longest piece, so it is packed at that size rather than pretended
@@ -56,6 +60,8 @@ export interface FloorStack {
   top: LoadUnit | null;
   /** Set exactly when there is a top unit */
   support: StackSupport | null;
+  /** Weight of the sledge or stacker itself, carried by the truck */
+  supportWeightKg?: number;
   heightMm: number;
 }
 
@@ -190,7 +196,7 @@ export function stackUnits(units: LoadUnit[], innerHeightMm: number, rules: Flow
   const stacker = rules.stackerAvailable.value;
   if (!sledge && !stacker) return units.map(single);
 
-  const limit = innerHeightMm - rules.roofClearanceMm.value - rules.stackingSupportHeightMm.value;
+  const roof = innerHeightMm - rules.roofClearanceMm.value;
   const stacks: FloorStack[] = [];
   const groups = new Map<string, LoadUnit[]>();
   for (const u of units) {
@@ -202,19 +208,40 @@ export function stackUnits(units: LoadUnit[], innerHeightMm: number, rules: Flow
     groups.set(key, [...(groups.get(key) ?? []), u]);
   }
 
-  /** How `a` and `b` can share a place with this support, lower unit first, or null. */
-  const pair = (a: LoadUnit, b: LoadUnit, support: StackSupport): [LoadUnit, LoadUnit] | null => {
-    if (a.heightMm + b.heightMm > limit) return null;
+  /** The stack `a` and `b` make on this support, lower unit first, or null. */
+  const pair = (a: LoadUnit, b: LoadUnit, support: StackSupport): FloorStack | null => {
     for (const [bottom, top] of [
       [a, b],
       [b, a],
     ] as const) {
-      // The upper pallet must be fully carried: never longer than the one below.
-      if (top.lengthMm > bottom.lengthMm) continue;
+      if (bottom.kind === "Loose") continue;
       if (support === "sledge" && sledge) {
-        if (bottom.canCarryLoad && top.weightKg <= bottom.weightKg && top.weightKg <= rules.sledgeMaxTopWeightKg.value) return [bottom, top];
+        const board = rules.sledges.value[bottom.kind];
+        const heightMm = bottom.heightMm + board.heightMm + top.heightMm;
+        if (
+          heightMm <= roof &&
+          bottom.canCarryLoad &&
+          // the sledge sits fully on the pallet below, the upper pallet fully on the sledge
+          board.lengthMm <= bottom.lengthMm &&
+          board.widthMm <= bottom.widthMm &&
+          top.lengthMm <= board.lengthMm &&
+          top.widthMm <= board.widthMm &&
+          top.weightKg <= bottom.weightKg &&
+          top.weightKg <= rules.sledgeMaxTopWeightKg.value
+        ) {
+          return { bottom, top, support, supportWeightKg: board.weightKg, heightMm };
+        }
       } else if (support === "stacker" && stacker) {
-        if (top.weightKg <= rules.stackerMaxTopWeightKg.value) return [bottom, top];
+        const clear = rules.stackerClearHeightMm.value;
+        const heightMm = clear + rules.stackerBeamHeightMm.value + top.heightMm;
+        if (
+          heightMm <= roof &&
+          bottom.heightMm <= clear &&
+          top.lengthMm <= bottom.lengthMm &&
+          top.weightKg <= rules.stackerMaxTopWeightKg.value
+        ) {
+          return { bottom, top, support, supportWeightKg: rules.stackerWeightKg.value, heightMm };
+        }
       }
     }
     return null;
@@ -224,11 +251,11 @@ export function stackUnits(units: LoadUnit[], innerHeightMm: number, rules: Flow
     const free = [...group].sort((a, b) => b.heightMm - a.heightMm);
     while (free.length) {
       const first = free.shift()!;
-      let match: { index: number; support: StackSupport; units: [LoadUnit, LoadUnit] } | null = null;
+      let match: { index: number; stack: FloorStack } | null = null;
       for (const support of ["sledge", "stacker"] as const) {
         const index = free.findIndex((other) => pair(first, other, support) !== null);
         if (index >= 0) {
-          match = { index, support, units: pair(first, free[index], support)! };
+          match = { index, stack: pair(first, free[index], support)! };
           break;
         }
       }
@@ -237,8 +264,7 @@ export function stackUnits(units: LoadUnit[], innerHeightMm: number, rules: Flow
         continue;
       }
       free.splice(match.index, 1);
-      const [bottom, top] = match.units;
-      stacks.push({ bottom, top, support: match.support, heightMm: bottom.heightMm + rules.stackingSupportHeightMm.value + top.heightMm });
+      stacks.push(match.stack);
     }
   }
   return stacks;
@@ -305,7 +331,7 @@ export function fillTruck(stacksByStop: FloorStack[][], truck: FlowTruck, rules:
       }
       row.stacks.push({ stack, along: alongMm, across: acrossMm, stop, y: row.usedAcross });
       row.usedAcross += acrossMm;
-      weight += stack.bottom.weightKg + (stack.top?.weightKg ?? 0);
+      weight += stack.bottom.weightKg + (stack.top?.weightKg ?? 0) + (stack.supportWeightKg ?? 0);
       volume += stack.bottom.goodsVolumeM3 + (stack.top?.goodsVolumeM3 ?? 0);
     }
   }
